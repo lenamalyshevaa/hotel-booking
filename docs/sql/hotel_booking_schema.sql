@@ -135,6 +135,7 @@ CREATE INDEX idx_users_role              ON users(role);
 CREATE INDEX idx_users_created_at        ON users(created_at);
 CREATE INDEX idx_users_full_name_trgm    ON users USING gin (full_name gin_trgm_ops);
 CREATE INDEX idx_users_email_trgm        ON users USING gin (email gin_trgm_ops);
+CREATE INDEX idx_users_phone_trgm        ON users USING gin (phone gin_trgm_ops);
 CREATE INDEX idx_room_types_name_trgm    ON room_types USING gin (name gin_trgm_ops);
 
 -- Тестовые данные (DML)

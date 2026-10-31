@@ -133,7 +133,55 @@ PostgreSQL из Docker проброшен на порт **5433**, чтобы н�
 - `GET /stats/bookings`: всего броней, выручка и средняя стоимость без отменённых, средняя длительность, число и сумма броней по статусам;
 - `GET /reports/revenue-by-month?date_from=&date_to=`: сумма и количество оплат по месяцам за период.
 
-Для фильтров и поиска добавлены индексы (миграция `0002`): B-tree на поля фильтров и триграммные GIN-индексы `pg_trgm` на ФИО, email и название категории, чтобы ILIKE `%...%` не перебирал всю таблицу.
+Для фильтров и поиска добавлены индексы (миграции `0002` и `0003`): B-tree на поля фильтров и триграммные GIN-индексы `pg_trgm` на ФИО, email, телефон и название категории, чтобы ILIKE `%...%` не перебирал всю таблицу.
+
+#### Проверка индексов через EXPLAIN ANALYZE
+
+На тестовых данных из `app.seed` в таблицах по 10-20 строк, и PostgreSQL всегда выбирает Seq Scan: прочитать пару страниц быстрее, чем идти в индекс. Поэтому для проверки в отдельную базу было добавлено по 100 000 пользователей, броней и оплат (`generate_series`), после чего выполнен `ANALYZE`.
+
+Поиск пользователей (`GET /users?search=...` ищет по ФИО, email и телефону):
+
+```sql
+EXPLAIN ANALYZE SELECT id FROM users
+WHERE full_name ILIKE '%Гость 4242%' OR email ILIKE '%Гость 4242%' OR phone ILIKE '%Гость 4242%';
+```
+
+Сначала триграммные индексы были только на ФИО и email. Из-за телефона без индекса всё условие `OR` выполнялось полным перебором:
+
+```
+Seq Scan on users (actual time=5.032..90.053 rows=11 loops=1)
+  Rows Removed by Filter: 100002
+Execution Time: 90.159 ms
+```
+
+После индекса `ix_users_phone_trgm` (миграция `0003`) все три условия идут через индексы и объединяются в BitmapOr:
+
+```
+Bitmap Heap Scan on users (actual time=4.916..4.926 rows=11 loops=1)
+  ->  BitmapOr
+        ->  Bitmap Index Scan on ix_users_full_name_trgm
+        ->  Bitmap Index Scan on ix_users_email_trgm
+        ->  Bitmap Index Scan on ix_users_phone_trgm
+Execution Time: 4.976 ms
+```
+
+Фильтр по роли (`GET /users?role=admin`), админов около 0,2%:
+
+```
+Index Scan using ix_users_role on users (actual time=0.014..0.130 rows=202 loops=1)
+Execution Time: 0.167 ms
+```
+
+Отчёт о выручке за месяц (`GET /reports/revenue-by-month?date_from=2024-03-01&date_to=2024-03-31`):
+
+```
+HashAggregate
+  ->  Bitmap Heap Scan on payments (rows=3100)
+        ->  Bitmap Index Scan on ix_payments_paid_at
+Execution Time: 1.919 ms
+```
+
+Для номеров и категорий отдельные индексы на поля поиска (`number`, `description`) не добавлены: в отеле это десятки или сотни строк, и полный просмотр таблицы для них самый быстрый план.
 
 Ответ списка содержит метаданные:
 
