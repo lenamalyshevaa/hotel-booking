@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app import models  # noqa: F401
 from app.config import settings
 from app.core.errors import AppError
-from app.routers import health, room_types, rooms, stats, users
+from app.routers import bookings, health, room_types, rooms, stats, users
 
 logger = logging.getLogger(__name__)
 
@@ -17,11 +17,12 @@ app = FastAPI(
         "Система бронирования номеров отеля: номерной фонд, поиск свободных "
         "номеров, бронирование, заселение/выселение, оплаты и отчёты."
     ),
-    version="0.3.0",
+    version="0.4.0",
     openapi_tags=[
         {"name": "room-types", "description": "Категории номеров (справочник)"},
         {"name": "rooms", "description": "Номерной фонд"},
         {"name": "users", "description": "Пользователи: гости и персонал"},
+        {"name": "bookings", "description": "Брони"},
         {"name": "stats", "description": "Статистика и отчёты"},
         {"name": "service", "description": "Служебные эндпоинты"},
     ],
@@ -63,5 +64,6 @@ async def internal_error_handler(request: Request, exc: Exception) -> JSONRespon
 app.include_router(room_types.router)
 app.include_router(rooms.router)
 app.include_router(users.router)
+app.include_router(bookings.router)
 app.include_router(stats.router)
 app.include_router(health.router)

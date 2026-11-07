@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "HotelBooking API",
-    "description": "CRUD API HotelBooking: категории номеров, номера, пользователи. Пагинация page/per_page с метаданными, сортировка sort_by/sort_order, фильтры и поиск, статистика и отчёт, единый формат ошибок с error_code.\n\nПеред запуском: сервер на {{baseUrl}} и тестовые данные (python -m app.seed). Запросы выполняются по порядку (Run collection): созданные объекты передаются дальше через переменные коллекции и удаляются в конце.",
+    "description": "API HotelBooking: категории номеров, номера, пользователи, брони. Пагинация page/per_page с метаданными, сортировка sort_by/sort_order, фильтры и поиск, статистика и отчёт, единый формат ошибок с error_code.\n\nПеред запуском: сервер на {{baseUrl}} и тестовые данные (python -m app.seed). Запросы выполняются по порядку (Run collection): созданные объекты передаются дальше через переменные коллекции и удаляются в конце. Брони удалить нельзя, поэтому для них берутся случайные даты далеко в будущем.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -23,6 +23,26 @@
     },
     {
       "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "bookingId",
+      "value": ""
+    },
+    {
+      "key": "checkIn",
+      "value": ""
+    },
+    {
+      "key": "checkOut",
+      "value": ""
+    },
+    {
+      "key": "overlapIn",
+      "value": ""
+    },
+    {
+      "key": "laterOut",
       "value": ""
     }
   ],
@@ -1266,6 +1286,350 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/users/{{userId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"error_code: NOT_FOUND\", () => pm.expect(pm.response.json().error_code).to.eql(\"NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Брони",
+      "item": [
+        {
+          "name": "Создать бронь на два номера",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guest_id\": 4,\n  \"room_ids\": [1, 3],\n  \"check_in\": \"{{checkIn}}\",\n  \"check_out\": \"{{checkOut}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Брони пока нельзя удалить, поэтому берём случайные даты далеко в будущем,",
+                  "// чтобы повторный прогон коллекции не упирался в свои же брони.",
+                  "const day = 24 * 60 * 60 * 1000;",
+                  "const start = Date.now() + (1000 + Math.floor(Math.random() * 20000)) * day;",
+                  "const fmt = t => new Date(t).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set(\"checkIn\", fmt(start));",
+                  "pm.collectionVariables.set(\"checkOut\", fmt(start + 2 * day));",
+                  "pm.collectionVariables.set(\"overlapIn\", fmt(start + day));",
+                  "pm.collectionVariables.set(\"laterOut\", fmt(start + 4 * day));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Статус брони pending\", () => pm.expect(b.status).to.eql(\"pending\"));",
+                  "pm.test(\"Две ночи и два номера\", () => { pm.expect(b.nights).to.eql(2); pm.expect(b.items).to.have.length(2); });",
+                  "const perNight = b.items.reduce((sum, i) => sum + Number(i.price_per_night), 0);",
+                  "pm.test(\"Стоимость = ночи × цены номеров\", () => pm.expect(Number(b.total_price)).to.be.closeTo(perNight * b.nights, 0.01));",
+                  "pm.collectionVariables.set(\"bookingId\", b.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Пересечение дат с активной бронью",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guest_id\": 5,\n  \"room_ids\": [3],\n  \"check_in\": \"{{overlapIn}}\",\n  \"check_out\": \"{{laterOut}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"error_code: CONFLICT\", () => pm.expect(pm.response.json().error_code).to.eql(\"CONFLICT\"));",
+                  "pm.test(\"field: room_ids\", () => pm.expect(pm.response.json().field).to.eql(\"room_ids\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Заезд в день выезда предыдущего гостя",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guest_id\": 5,\n  \"room_ids\": [3],\n  \"check_in\": \"{{checkOut}}\",\n  \"check_out\": \"{{laterOut}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Номер 3 в брони\", () => pm.expect(pm.response.json().items[0].room_id).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Номер на ремонте (305 из тестовых данных)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guest_id\": 5,\n  \"room_ids\": [15],\n  \"check_in\": \"{{checkIn}}\",\n  \"check_out\": \"{{checkOut}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error_code: VALIDATION_ERROR\", () => pm.expect(pm.response.json().error_code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"field: room_ids\", () => pm.expect(pm.response.json().field).to.eql(\"room_ids\"));",
+                  "pm.test(\"detail: maintenance\", () => pm.expect(pm.response.json().detail).to.include(\"maintenance\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Несуществующий гость",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guest_id\": 999999,\n  \"room_ids\": [2],\n  \"check_in\": \"{{checkIn}}\",\n  \"check_out\": \"{{checkOut}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error_code: VALIDATION_ERROR\", () => pm.expect(pm.response.json().error_code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"field: guest_id\", () => pm.expect(pm.response.json().field).to.eql(\"guest_id\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Выезд не позже заезда",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guest_id\": 5,\n  \"room_ids\": [2],\n  \"check_in\": \"{{checkOut}}\",\n  \"check_out\": \"{{checkIn}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Бронь по id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/bookings/{{bookingId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Та же бронь\", () => pm.expect(b.id).to.eql(Number(pm.collectionVariables.get(\"bookingId\"))));",
+                  "pm.test(\"Даты совпадают\", () => { pm.expect(b.check_in).to.eql(pm.collectionVariables.get(\"checkIn\")); pm.expect(b.check_out).to.eql(pm.collectionVariables.get(\"checkOut\")); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Список с фильтром по гостю и статусу",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/bookings?guest_id=4&status=pending&per_page=5"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test(\"Есть метаданные\", () => pm.expect(d).to.include.keys(\"total\", \"page\", \"per_page\", \"total_pages\"));",
+                  "pm.test(\"Только брони гостя 4 в статусе pending\", () => d.items.forEach(b => { pm.expect(b.guest_id).to.eql(4); pm.expect(b.status).to.eql(\"pending\"); }));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Фильтр по периоду с сортировкой по заезду",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/bookings?date_from={{checkIn}}&date_to={{checkOut}}&sort_by=check_in&sort_order=desc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "const from = pm.collectionVariables.get(\"checkIn\"), to = pm.collectionVariables.get(\"checkOut\");",
+                  "pm.test(\"Найдены созданные брони\", () => pm.expect(d.total).to.be.at.least(2));",
+                  "pm.test(\"Все брони пересекаются с периодом\", () => d.items.forEach(b => { pm.expect(b.check_out > from).to.be.true; pm.expect(b.check_in <= to).to.be.true; }));",
+                  "const dates = d.items.map(b => b.check_in);",
+                  "pm.test(\"Отсортировано по убыванию\", () => pm.expect(dates).to.eql([...dates].sort().reverse()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Неверное поле сортировки",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/bookings?sort_by=guest"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error_code: VALIDATION_ERROR\", () => pm.expect(pm.response.json().error_code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"field: sort_by\", () => pm.expect(pm.response.json().field).to.eql(\"sort_by\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Несуществующая бронь",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/bookings/999999"
           },
           "event": [
             {
