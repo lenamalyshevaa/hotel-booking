@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <title>Счёт по брони № {{ booking.id }}</title>
+    <style>
+        @page { size: A4; margin: 20mm; }
+        body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 11pt; color: #222; }
+        .header { text-align: center; margin-bottom: 20px; }
+        .header h1 { font-size: 18pt; margin: 0 0 4px; }
+        .hotel { color: #555; }
+        .info td { padding: 2px 12px 2px 0; }
+        table.items { width: 100%; border-collapse: collapse; margin-top: 16px; }
+        table.items th, table.items td { border: 1px solid #999; padding: 6px 8px; }
+        table.items th { background: #d9e1f2; text-align: left; }
+        table.items .num, .num { text-align: right; white-space: nowrap; }
+        .totals { margin-top: 16px; margin-left: auto; }
+        .totals td { padding: 3px 0 3px 24px; }
+        .total { font-weight: bold; font-size: 13pt; }
+        .footer { margin-top: 40px; color: #555; font-size: 9pt; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Счёт за проживание по брони № {{ booking.id }}</h1>
+        <div class="hotel">Отель «HotelBooking»</div>
+        <div>от {{ created }}</div>
+    </div>
+
+    <table class="info">
+        <tr><td><b>Гость:</b></td><td>{{ booking.guest.full_name }}</td></tr>
+        <tr><td><b>Email:</b></td><td>{{ booking.guest.email }}</td></tr>
+        {% if booking.guest.phone %}
+        <tr><td><b>Телефон:</b></td><td>{{ booking.guest.phone }}</td></tr>
+        {% endif %}
+        <tr>
+            <td><b>Период:</b></td>
+            <td>
+                {{ booking.check_in.strftime('%d.%m.%Y') }} – {{ booking.check_out.strftime('%d.%m.%Y') }}
+                ({{ booking.nights }} ноч.)
+            </td>
+        </tr>
+        <tr><td><b>Статус брони:</b></td><td>{{ status }}</td></tr>
+    </table>
+
+    <table class="items">
+        <tr>
+            <th>Номер</th>
+            <th>Категория</th>
+            <th class="num">Цена за ночь</th>
+            <th class="num">Ночей</th>
+            <th class="num">Сумма</th>
+        </tr>
+        {% for item in booking.items %}
+        <tr>
+            <td>{{ item.room.number }}</td>
+            <td>{{ item.room.room_type.name }}</td>
+            <td class="num">{{ item.price_per_night | money }}</td>
+            <td class="num">{{ booking.nights }}</td>
+            <td class="num">{{ (item.price_per_night * booking.nights) | money }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <table class="totals">
+        <tr class="total"><td>Итого:</td><td class="num">{{ booking.total_price | money }}</td></tr>
+        <tr><td>Оплачено:</td><td class="num">{{ paid | money }}</td></tr>
+        <tr class="total"><td>К оплате:</td><td class="num">{{ to_pay | money }}</td></tr>
+    </table>
+
+    {% if payments %}
+    <table class="items">
+        <tr>
+            <th>Дата оплаты</th>
+            <th>Способ</th>
+            <th class="num">Сумма</th>
+        </tr>
+        {% for payment, method in payments %}
+        <tr>
+            <td>{{ payment.paid_at.strftime('%d.%m.%Y') }}</td>
+            <td>{{ method }}</td>
+            <td class="num">{{ payment.amount | money }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% endif %}
+
+    <div class="footer">
+        Цена за ночь зафиксирована на момент бронирования и не меняется при смене тарифа.
+    </div>
+</body>
+</html>

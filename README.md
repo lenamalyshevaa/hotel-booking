@@ -56,7 +56,7 @@ hotel-booking/
 
 ### Запуск локально
 
-Нужны Python 3.12+ и PostgreSQL 16.
+Нужны Python 3.12+ и PostgreSQL 16. Для PDF WeasyPrint использует системную библиотеку Pango: на macOS `brew install pango`, на Ubuntu `sudo apt install libpango-1.0-0 libpangoft2-1.0-0`, на Windows по [инструкции WeasyPrint](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html). В Docker всё ставится само.
 
 **1. Окружение и зависимости**
 
@@ -115,7 +115,7 @@ PostgreSQL из Docker проброшен на порт **5433**, чтобы н�
 | Номера | `POST /rooms`, `GET /rooms`, `GET /rooms/{id}`, `PUT /rooms/{id}`, `PATCH /rooms/{id}`, `DELETE /rooms/{id}` |
 | Пользователи | `POST /users`, `GET /users`, `GET /users/{id}`, `PUT /users/{id}`, `PATCH /users/{id}`, `DELETE /users/{id}` |
 | Брони | `POST /bookings`, `GET /bookings`, `GET /bookings/{id}` |
-| Статистика и отчёты | `GET /stats/rooms`, `GET /stats/bookings`, `GET /reports/revenue-by-month` |
+| Статистика и отчёты | `GET /stats/rooms`, `GET /stats/bookings`, `GET /reports/revenue-by-month`, `GET /bookings/{id}/invoice` |
 | Служебные | `GET /`, `GET /health` |
 
 Списки поддерживают пагинацию `page` и `per_page` (не больше 100) и сортировку `sort_by` и `sort_order` (`asc` или `desc`) по белому списку полей. PUT заменяет объект целиком, PATCH меняет только присланные поля.
@@ -135,7 +135,10 @@ PostgreSQL из Docker проброшен на порт **5433**, чтобы н�
 
 - `GET /stats/rooms`: всего номеров, средняя цена за ночь, число номеров по состояниям и по категориям;
 - `GET /stats/bookings`: всего броней, выручка и средняя стоимость без отменённых, средняя длительность, число и сумма броней по статусам;
-- `GET /reports/revenue-by-month?date_from=&date_to=`: сумма и количество оплат по месяцам за период.
+- `GET /reports/revenue-by-month?date_from=&date_to=&format=`: сумма и количество оплат по месяцам за период. `format=json` (по умолчанию) отдаёт данные, `format=csv` файл с разделителем `;` (потоково, через `StreamingResponse`), `format=excel` файл .xlsx с шапкой, форматом денег и строкой итогов (xlsxwriter);
+- `GET /bookings/{id}/invoice`: печатная форма «Счёт за проживание» в PDF: гость, период, номера с ценой за ночь, итог, оплаты и остаток к оплате. HTML-шаблон `app/templates/invoice.html` заполняется через Jinja2 и превращается в PDF через WeasyPrint.
+
+Отчёты собраны в отдельный слой `ReportService` (`app/services/report.py`), чтобы не смешивать их с CRUD и статистикой. Агрегация (GROUP BY по месяцам) выполняется в БД, Python только оформляет готовый результат.
 
 Для фильтров и поиска добавлены индексы (миграции `0002` и `0003`): B-tree на поля фильтров и триграммные GIN-индексы `pg_trgm` на ФИО, email, телефон и название категории, чтобы ILIKE `%...%` не перебирал всю таблицу.
 
@@ -212,7 +215,7 @@ Execution Time: 1.919 ms
 
 #### Postman
 
-Коллекция `postman/HotelBooking.postman_collection.json`: 62 запроса и 177 проверок: пагинация и метаданные, сортировка, фильтры и поиск, создание броней и пересечение дат, статистика и отчёт, граничные случаи и ошибки. Импорт: Postman → Import → выбрать файл, затем Run collection. Запросы выполняются по порядку, созданные объекты удаляются в конце, поэтому коллекцию можно прогонять сколько угодно раз. Брони удалить нельзя, поэтому для них коллекция берёт случайные даты далеко в будущем. Нужны запущенный сервер и тестовые данные.
+Коллекция `postman/HotelBooking.postman_collection.json`: 67 запросов и 191 проверка: пагинация и метаданные, сортировка, фильтры и поиск, создание броней и пересечение дат, статистика, отчёты в CSV и Excel, счёт в PDF, граничные случаи и ошибки. Импорт: Postman → Import → выбрать файл, затем Run collection. Запросы выполняются по порядку, созданные объекты удаляются в конце, поэтому коллекцию можно прогонять сколько угодно раз. Брони удалить нельзя, поэтому для них коллекция берёт случайные даты далеко в будущем. Нужны запущенный сервер и тестовые данные.
 
 Из командной строки: `npx newman run postman/HotelBooking.postman_collection.json`
 

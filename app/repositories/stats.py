@@ -1,9 +1,7 @@
-from datetime import date, timedelta
-
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Booking, BookingStatus, Payment, Room, RoomType
+from app.models import Booking, BookingStatus, Room, RoomType
 
 
 class StatsRepository:
@@ -61,16 +59,3 @@ class StatsRepository:
             .group_by(Booking.status)
             .order_by(Booking.status)
         ).all()
-
-    def revenue_by_month(self, date_from: date | None, date_to: date | None):
-        month = func.to_char(func.date_trunc("month", Payment.paid_at), "YYYY-MM")
-        stmt = select(
-            month.label("month"),
-            func.count(Payment.id).label("payments"),
-            func.sum(Payment.amount).label("amount"),
-        )
-        if date_from is not None:
-            stmt = stmt.where(Payment.paid_at >= date_from)
-        if date_to is not None:
-            stmt = stmt.where(Payment.paid_at < date_to + timedelta(days=1))
-        return self.db.execute(stmt.group_by(month).order_by(month)).all()
