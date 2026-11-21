@@ -1,0 +1,34 @@
+.wrapper {
+  margin-bottom: 1rem;
+}
+
+.label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-weight: 500;
+}
+
+.input {
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  font-weight: normal;
+}
+
+.input:focus {
+  outline: none;
+  border-color: #2e86c1;
+}
+
+.error {
+  border-color: #c0392b;
+}
+
+.errorMessage {
+  display: block;
+  margin-top: 0.25rem;
+  color: #c0392b;
+  font-size: 0.85rem;
+}

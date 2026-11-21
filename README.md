@@ -1,6 +1,6 @@
 ### HotelBooking
 
-Backend системы бронирования номеров отеля.
+Система бронирования номеров отеля: backend на FastAPI и frontend на React.
 
 Система ведёт номерной фонд, ищет свободные номера на даты, оформляет брони и отслеживает их жизненный цикл (подтверждение, заселение, выселение, отмена), учитывает оплаты и строит отчёты. Двойное бронирование одного номера на пересекающиеся даты запрещено на уровне базы данных.
 
@@ -16,6 +16,7 @@ ER-диаграмма: [docs/er/er-diagram.png](docs/er/er-diagram.png)
 | Миграции | Alembic |
 | СУБД | PostgreSQL 16 (+ расширение btree_gist) |
 | Протоколы | HTTP/REST, WebSocket (этап 5) |
+| Frontend | React 19, TypeScript, Vite, React Router, CSS Modules |
 
 ### Статус
 
@@ -41,7 +42,13 @@ hotel-booking/
 │   ├── schemas/           Pydantic-схемы: что API принимает и что возвращает
 │   ├── routers/           HTTP-эндпоинты (контроллеры)
 │   ├── services/          бизнес-логика и транзакции
-│   └── repositories/      запросы к БД через ORM
+│   ├── repositories/      запросы к БД через ORM
+│   └── templates/         HTML-шаблоны печатных форм (Jinja2)
+├── frontend/              клиент на React + TypeScript (Vite)
+│   └── src/
+│       ├── components/    layout (шапка, навигация) и ui (Button, Input, Table)
+│       ├── pages/         страницы: главная, списки и формы, 404
+│       └── types/         TypeScript-типы сущностей API
 ├── alembic/versions/      миграции схемы БД
 ├── postman/               Postman-коллекция с тестами всех эндпоинтов
 ├── docs/
@@ -104,6 +111,19 @@ docker compose exec api python -m app.seed      # тестовые данные
 ```
 
 PostgreSQL из Docker проброшен на порт **5433**, чтобы не конфликтовать с локальной установкой. Подключиться к нему из DBeaver/pgAdmin: `localhost:5433`, база `hotel_booking`, пользователь и пароль `hotel`.
+
+### Frontend
+
+Нужен Node.js 22+.
+
+```bash
+cd frontend
+npm install
+npm run dev                     # http://localhost:5173
+npm run build                   # проверка типов и сборка в frontend/dist
+```
+
+Сейчас это каркас приложения: маршруты, шапка с навигацией, главная страница, страница 404, заготовки списков и форм для категорий, номеров и пользователей с проверкой полей. Данные с сервера пока не загружаются.
 
 ### API
 
