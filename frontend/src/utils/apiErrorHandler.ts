@@ -1,0 +1,51 @@
+import axios from 'axios'
+import type { ApiError } from '../types/common'
+
+// Текст ошибки для пользователя по коду ответа. Сообщения сервера на английском,
+// поэтому показываем свои. Через messages страница может задать текст
+// для конкретного кода, например для 409 при удалении.
+export function handleApiError(error: unknown, messages: Record<number, string> = {}): string {
+  if (!axios.isAxiosError<ApiError>(error)) {
+    return 'Произошла ошибка'
+  }
+  if (error.response) {
+    const status = error.response.status
+    if (messages[status]) {
+      return messages[status]
+    }
+    switch (status) {
+      case 400:
+        return 'Неверные данные'
+      case 404:
+        return 'Запись не найдена'
+      case 409:
+        return 'Конфликт данных: такая запись уже есть или она используется'
+      case 422:
+        return 'Проверьте правильность заполнения полей'
+      case 500:
+        return 'Внутренняя ошибка сервера'
+      default:
+        return 'Произошла ошибка'
+    }
+  } else if (error.request) {
+    return 'Нет соединения с сервером'
+  } else {
+    return 'Ошибка при выполнении запроса'
+  }
+}
+
+// Поле формы, к которому относится ошибка, чтобы подсветить его
+export function getErrorField(error: unknown): string | undefined {
+  if (!axios.isAxiosError<ApiError>(error) || !error.response) {
+    return undefined
+  }
+  const data = error.response.data
+  if (data.field) {
+    return data.field
+  }
+  if (Array.isArray(data.detail) && data.detail.length > 0) {
+    const loc = data.detail[0].loc
+    return String(loc[loc.length - 1])
+  }
+  return undefined
+}

@@ -19,7 +19,7 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql+psycopg2://hotel:hotel@db:5432/hotel_booking
-      SQL_ECHO: "false"
+      SQL_ECHO: "true"
     ports:
       - "8000:8000"
     depends_on:

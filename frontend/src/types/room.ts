@@ -9,3 +9,12 @@ export interface Room {
   status: RoomStatus
   room_type: RoomType
 }
+
+export interface RoomCreate {
+  number: string
+  floor: number
+  room_type_id: number
+  status: RoomStatus
+}
+
+export type RoomUpdate = Partial<RoomCreate>

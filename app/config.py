@@ -16,6 +16,9 @@ class Settings(BaseSettings):
 
     sql_echo: bool = False
 
+    # С каких адресов браузеру разрешено обращаться к API (адрес frontend)
+    cors_origins: list[str] = ["http://localhost:5173"]
+
     db_pool_size: int = 10
     db_max_overflow: int = 20
     db_pool_timeout: int = 30

@@ -14,6 +14,7 @@
 .table th {
   background: #eef2f7;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .table tbody tr:hover {

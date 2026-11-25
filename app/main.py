@@ -1,6 +1,7 @@
 import logging
 
 from fastapi import FastAPI, Request, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 
@@ -17,7 +18,7 @@ app = FastAPI(
         "Система бронирования номеров отеля: номерной фонд, поиск свободных "
         "номеров, бронирование, заселение/выселение, оплаты и отчёты."
     ),
-    version="0.5.0",
+    version="0.6.0",
     openapi_tags=[
         {"name": "room-types", "description": "Категории номеров (справочник)"},
         {"name": "rooms", "description": "Номерной фонд"},
@@ -27,6 +28,15 @@ app = FastAPI(
         {"name": "reports", "description": "Отчёты: экспорт в CSV и Excel, печатные формы в PDF"},
         {"name": "service", "description": "Служебные эндпоинты"},
     ],
+)
+
+# Frontend работает на другом порту (5173), а браузер без этих заголовков
+# блокирует запросы к API с чужого адреса.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 

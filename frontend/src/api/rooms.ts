@@ -1,0 +1,34 @@
+import type { ListParams, PaginatedResponse } from '../types/common'
+import type { Room, RoomCreate, RoomStatus, RoomUpdate } from '../types/room'
+import { apiClient } from './client'
+
+interface RoomListParams extends ListParams {
+  status?: RoomStatus
+  room_type_id?: number
+}
+
+export const roomsApi = {
+  getAll: async (params: RoomListParams, signal?: AbortSignal) => {
+    const response = await apiClient.get<PaginatedResponse<Room>>('/rooms', { params, signal })
+    return response.data
+  },
+
+  getById: async (id: number, signal?: AbortSignal) => {
+    const response = await apiClient.get<Room>(`/rooms/${id}`, { signal })
+    return response.data
+  },
+
+  create: async (data: RoomCreate) => {
+    const response = await apiClient.post<Room>('/rooms', data)
+    return response.data
+  },
+
+  update: async (id: number, data: RoomUpdate) => {
+    const response = await apiClient.patch<Room>(`/rooms/${id}`, data)
+    return response.data
+  },
+
+  delete: async (id: number) => {
+    await apiClient.delete(`/rooms/${id}`)
+  },
+}
