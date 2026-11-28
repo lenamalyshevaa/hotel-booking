@@ -42,3 +42,56 @@
 .note {
   color: #666;
 }
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.filters input,
+.filters select {
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  background: white;
+}
+
+.filters input {
+  width: 260px;
+}
+
+.rowActions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.rowActions button {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.error {
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border-radius: 6px;
+  background: #fdecea;
+  color: #c0392b;
+}
+
+.error button {
+  margin-left: 1rem;
+}
+
+.fieldError {
+  color: #c0392b;
+  font-size: 0.85rem;
+  font-weight: normal;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
