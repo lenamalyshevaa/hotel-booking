@@ -2,8 +2,14 @@ import type { ListParams, PaginatedResponse } from '../types/common'
 import type { RoomType, RoomTypeCreate, RoomTypeUpdate } from '../types/roomType'
 import { apiClient } from './client'
 
+interface RoomTypeListParams extends ListParams {
+  min_capacity?: number
+  min_price?: number
+  max_price?: number
+}
+
 export const roomTypesApi = {
-  getAll: async (params: ListParams, signal?: AbortSignal) => {
+  getAll: async (params: RoomTypeListParams, signal?: AbortSignal) => {
     const response = await apiClient.get<PaginatedResponse<RoomType>>('/room-types', {
       params,
       signal,

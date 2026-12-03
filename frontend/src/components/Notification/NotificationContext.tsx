@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import styles from './Notification.module.css'
 
@@ -21,19 +21,27 @@ let nextId = 1
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<Notification[]>([])
 
-  function removeNotification(id: number) {
+  const removeNotification = useCallback((id: number) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id))
-  }
+  }, [])
 
-  function showNotification(message: string, type: NotificationType) {
-    const id = nextId++
-    setNotifications((prev) => [...prev, { id, message, type }])
-    // Уведомление само исчезает через 3 секунды
-    setTimeout(() => removeNotification(id), 3000)
-  }
+  // useCallback: функция создаётся один раз и не меняется между рендерами.
+  // Страницы указывают её в зависимостях useEffect, и если бы она пересоздавалась
+  // при каждом новом уведомлении, список загружался бы заново
+  const showNotification = useCallback(
+    (message: string, type: NotificationType) => {
+      const id = nextId++
+      setNotifications((prev) => [...prev, { id, message, type }])
+      // Уведомление само исчезает через 3 секунды
+      setTimeout(() => removeNotification(id), 3000)
+    },
+    [removeNotification],
+  )
+
+  const value = useMemo(() => ({ showNotification }), [showNotification])
 
   return (
-    <NotificationContext.Provider value={{ showNotification }}>
+    <NotificationContext.Provider value={value}>
       {children}
       <div className={styles.container}>
         {notifications.map((n) => (

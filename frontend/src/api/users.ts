@@ -4,6 +4,9 @@ import { apiClient } from './client'
 
 interface UserListParams extends ListParams {
   role?: UserRole
+  created_from?: string // дата в формате 2026-11-01
+  created_to?: string
+  has_bookings?: boolean
 }
 
 export const usersApi = {

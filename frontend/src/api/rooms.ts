@@ -5,6 +5,8 @@ import { apiClient } from './client'
 interface RoomListParams extends ListParams {
   status?: RoomStatus
   room_type_id?: number
+  floor?: number
+  min_capacity?: number
 }
 
 export const roomsApi = {

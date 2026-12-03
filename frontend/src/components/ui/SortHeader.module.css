@@ -6,3 +6,7 @@
 .sortable:hover {
   color: #2e86c1;
 }
+
+.inactive {
+  color: #bbb;
+}

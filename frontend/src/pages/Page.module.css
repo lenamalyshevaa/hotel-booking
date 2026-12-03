@@ -95,3 +95,23 @@
 .nowrap {
   white-space: nowrap;
 }
+
+.filters .small {
+  width: 110px;
+}
+
+.filters .date {
+  width: auto;
+}
+
+.filterLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #555;
+  font-size: 0.9rem;
+}
+
+.filterErrors {
+  margin: -0.5rem 0 1rem;
+}

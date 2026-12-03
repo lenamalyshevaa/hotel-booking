@@ -1,0 +1,17 @@
+.emptyState {
+  padding: 2.5rem 1rem;
+  text-align: center;
+  background: white;
+  border-radius: 6px;
+}
+
+.title {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.description {
+  margin: 0 0 1rem;
+  color: #666;
+}

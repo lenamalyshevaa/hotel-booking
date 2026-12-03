@@ -8,11 +8,18 @@ interface SortHeaderProps {
   onSort: (field: string) => void
 }
 
-// Заголовок колонки: клик меняет сортировку, стрелка показывает направление
+// Заголовок колонки: клик меняет сортировку, стрелка показывает направление.
+// У колонок, по которым сейчас не сортируем, серая двойная стрелка: по ним тоже можно
 export function SortHeader({ field, title, sortBy, sortOrder, onSort }: SortHeaderProps) {
+  const isActive = sortBy === field
   return (
     <span className={styles.sortable} onClick={() => onSort(field)}>
-      {title} {sortBy === field && (sortOrder === 'asc' ? '↑' : '↓')}
+      {title}{' '}
+      {isActive ? (
+        sortOrder === 'asc' ? '↑' : '↓'
+      ) : (
+        <span className={styles.inactive}>⇅</span>
+      )}
     </span>
   )
 }
