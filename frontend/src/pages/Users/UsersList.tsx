@@ -1,40 +1,73 @@
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
 import axios from 'axios'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { usersApi } from '../../api/users'
 import { useNotification } from '../../components/Notification/NotificationContext'
+import { ActiveFilters } from '../../components/ui/ActiveFilters'
+import type { ActiveFilter } from '../../components/ui/ActiveFilters'
 import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { Loader } from '../../components/ui/Loader'
 import { Pagination } from '../../components/ui/Pagination'
 import { SortHeader } from '../../components/ui/SortHeader'
 import { Table } from '../../components/ui/Table'
+import { useDebounce } from '../../hooks/useDebounce'
 import type { PaginatedResponse } from '../../types/common'
 import type { User, UserRole } from '../../types/user'
 import { handleApiError } from '../../utils/apiErrorHandler'
 import { roleNames } from '../../utils/labels'
+import { buildSearchParams, searchValue } from '../../utils/searchParams'
 import styles from '../Page.module.css'
+import { UsersFilters } from './UsersFilters'
+import type { UserFilters } from './UsersFilters'
 
 const perPage = 10
 
+const emptyFilters: UserFilters = { search: '', role: '', has_bookings: '', created_from: '', created_to: '' }
+
+// 2026-11-01 -> 01.11.2026 для подписи в плашке
+function formatDate(value: string) {
+  return value.split('-').reverse().join('.')
+}
+
 export function UsersList() {
   const showNotification = useNotification()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const [data, setData] = useState<PaginatedResponse<User> | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const [page, setPage] = useState(1)
-  const [sortBy, setSortBy] = useState('id')
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc')
-  const [search, setSearch] = useState('')
-  const [appliedSearch, setAppliedSearch] = useState('')
-  const [role, setRole] = useState<UserRole | ''>('')
+  // Начальные значения берём из адресной строки
+  const [filters, setFilters] = useState<UserFilters>({
+    search: searchParams.get('search') ?? '',
+    role: searchParams.get('role') ?? '',
+    has_bookings: searchParams.get('has_bookings') ?? '',
+    created_from: searchParams.get('created_from') ?? '',
+    created_to: searchParams.get('created_to') ?? '',
+  })
+  const [page, setPage] = useState(Number(searchParams.get('page')) || 1)
+  const [sortBy, setSortBy] = useState(searchParams.get('sort_by') ?? 'id')
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>(
+    searchParams.get('sort_order') === 'desc' ? 'desc' : 'asc',
+  )
+
+  // С задержкой применяем только поиск, остальные фильтры выбираются одним действием
+  const search = searchValue(useDebounce(filters.search, 500))
+  const { role, has_bookings: hasBookings, created_from: createdFrom, created_to: createdTo } = filters
+
+  // Даты в формате ГГГГ-ММ-ДД можно сравнивать как строки
+  const dateError =
+    createdFrom !== '' && createdTo !== '' && createdFrom > createdTo
+      ? 'Дата "с" позже даты "по"'
+      : ''
 
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
+    // Пока диапазон задан неверно, запрос не отправляем, а таблицу скрываем
+    if (dateError) return
     const controller = new AbortController()
 
     async function loadUsers() {
@@ -47,8 +80,11 @@ export function UsersList() {
             per_page: perPage,
             sort_by: sortBy,
             sort_order: sortOrder,
-            search: appliedSearch || undefined,
-            role: role || undefined,
+            search: search || undefined,
+            role: (role as UserRole) || undefined,
+            has_bookings: hasBookings === '' ? undefined : hasBookings === 'true',
+            created_from: createdFrom || undefined,
+            created_to: createdTo || undefined,
           },
           controller.signal,
         )
@@ -56,6 +92,7 @@ export function UsersList() {
       } catch (err) {
         if (axios.isCancel(err)) return
         setError(handleApiError(err))
+        showNotification('Не удалось загрузить пользователей', 'error')
       } finally {
         if (!controller.signal.aborted) setLoading(false)
       }
@@ -63,7 +100,36 @@ export function UsersList() {
 
     loadUsers()
     return () => controller.abort()
-  }, [page, sortBy, sortOrder, appliedSearch, role, reloadKey])
+  }, [page, sortBy, sortOrder, search, role, hasBookings, createdFrom, createdTo, dateError, reloadKey, showNotification])
+
+  // Применённые фильтры, страница и сортировка -> адресная строка
+  useEffect(() => {
+    const params = buildSearchParams({
+      search,
+      role,
+      has_bookings: hasBookings,
+      created_from: createdFrom,
+      created_to: createdTo,
+      page: page > 1 ? page : '',
+      sort_by: sortBy !== 'id' ? sortBy : '',
+      sort_order: sortOrder !== 'asc' ? sortOrder : '',
+    })
+    // Меняем адрес, только если он действительно изменился
+    if (params.toString() !== searchParams.toString()) {
+      setSearchParams(params, { replace: true })
+    }
+  }, [search, role, hasBookings, createdFrom, createdTo, page, sortBy, sortOrder, searchParams, setSearchParams])
+
+  // При изменении фильтра возвращаемся на первую страницу
+  function handleFilterChange(name: keyof UserFilters, value: string) {
+    setFilters((prev) => ({ ...prev, [name]: value }))
+    setPage(1)
+  }
+
+  function handleReset() {
+    setFilters(emptyFilters)
+    setPage(1)
+  }
 
   function handleSort(field: string) {
     if (sortBy === field) {
@@ -72,24 +138,6 @@ export function UsersList() {
       setSortBy(field)
       setSortOrder('asc')
     }
-    setPage(1)
-  }
-
-  function handleSearch(e: FormEvent) {
-    e.preventDefault()
-    const value = search.trim()
-    if (value.length === 1) {
-      showNotification('Введите хотя бы 2 символа для поиска', 'info')
-      return
-    }
-    setAppliedSearch(value)
-    setPage(1)
-  }
-
-  function handleReset() {
-    setSearch('')
-    setAppliedSearch('')
-    setRole('')
     setPage(1)
   }
 
@@ -122,6 +170,17 @@ export function UsersList() {
     )
   }
 
+  const activeFilters: ActiveFilter[] = []
+  if (search) activeFilters.push({ key: 'search', label: `Поиск: ${search}` })
+  if (role) activeFilters.push({ key: 'role', label: `Роль: ${roleNames[role as UserRole] ?? role}` })
+  if (hasBookings) {
+    activeFilters.push({ key: 'has_bookings', label: hasBookings === 'true' ? 'Есть брони' : 'Нет броней' })
+  }
+  if (createdFrom) activeFilters.push({ key: 'created_from', label: `Зарегистрирован с: ${formatDate(createdFrom)}` })
+  if (createdTo) activeFilters.push({ key: 'created_to', label: `Зарегистрирован по: ${formatDate(createdTo)}` })
+
+  const hasFilters = activeFilters.length > 0
+
   return (
     <div>
       <div className={styles.header}>
@@ -131,32 +190,20 @@ export function UsersList() {
         </Link>
       </div>
 
-      <form className={styles.filters} onSubmit={handleSearch}>
-        <input
-          type="text"
-          placeholder="Поиск по ФИО, email, телефону"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <select
-          value={role}
-          onChange={(e) => {
-            setRole(e.target.value as UserRole | '')
-            setPage(1)
-          }}
-        >
-          <option value="">Все роли</option>
-          <option value="guest">Гость</option>
-          <option value="admin">Администратор</option>
-          <option value="manager">Менеджер</option>
-        </select>
-        <Button type="submit">Найти</Button>
-        {(appliedSearch || role) && (
-          <Button variant="secondary" onClick={handleReset}>
-            Сбросить
-          </Button>
+      <UsersFilters filters={filters} onChange={handleFilterChange} onReset={handleReset} />
+
+      <div className={styles.filterErrors}>
+        {filters.search.trim().length === 1 && (
+          <span className={styles.fieldError}>Для поиска введите хотя бы 2 символа</span>
         )}
-      </form>
+        {dateError && <span className={styles.fieldError}>{dateError}</span>}
+      </div>
+
+      <ActiveFilters
+        filters={activeFilters}
+        onRemove={(key) => handleFilterChange(key as keyof UserFilters, '')}
+        onClear={handleReset}
+      />
 
       {error && (
         <div className={styles.error}>
@@ -169,7 +216,19 @@ export function UsersList() {
 
       {loading && <Loader />}
 
-      {!loading && data && (
+      {!loading && !dateError && data && data.items.length === 0 && (
+        hasFilters ? (
+          <EmptyState
+            title="Ничего не найдено"
+            description="Попробуйте изменить параметры фильтра"
+            action={<Button onClick={handleReset}>Сбросить фильтры</Button>}
+          />
+        ) : (
+          <EmptyState title="Пользователей пока нет" />
+        )
+      )}
+
+      {!loading && !dateError && data && data.items.length > 0 && (
         <>
           <Table
             columns={[
@@ -207,7 +266,6 @@ export function UsersList() {
               },
             ]}
             data={data.items}
-            emptyText={appliedSearch || role ? 'Ничего не найдено' : 'Пользователей пока нет'}
           />
           <Pagination page={page} totalPages={data.total_pages} total={data.total} onChange={setPage} />
         </>

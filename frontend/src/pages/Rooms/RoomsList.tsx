@@ -1,39 +1,87 @@
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
 import axios from 'axios'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { roomTypesApi } from '../../api/roomTypes'
 import { roomsApi } from '../../api/rooms'
 import { useNotification } from '../../components/Notification/NotificationContext'
+import { ActiveFilters } from '../../components/ui/ActiveFilters'
+import type { ActiveFilter } from '../../components/ui/ActiveFilters'
 import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { Loader } from '../../components/ui/Loader'
 import { Pagination } from '../../components/ui/Pagination'
 import { SortHeader } from '../../components/ui/SortHeader'
 import { Table } from '../../components/ui/Table'
+import { useDebounce } from '../../hooks/useDebounce'
 import type { PaginatedResponse } from '../../types/common'
 import type { Room, RoomStatus } from '../../types/room'
+import type { RoomType } from '../../types/roomType'
 import { handleApiError } from '../../utils/apiErrorHandler'
 import { formatPrice, roomStatusNames } from '../../utils/labels'
+import { buildSearchParams, searchValue, toNumber } from '../../utils/searchParams'
 import styles from '../Page.module.css'
+import { RoomsFilters } from './RoomsFilters'
+import type { RoomFilters } from './RoomsFilters'
 
 const perPage = 10
 
+const emptyFilters: RoomFilters = { search: '', status: '', room_type_id: '', floor: '', min_capacity: '' }
+
 export function RoomsList() {
   const showNotification = useNotification()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const [data, setData] = useState<PaginatedResponse<Room> | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Категории нужны для выпадающего списка в фильтре и для подписи в плашке
+  const [roomTypes, setRoomTypes] = useState<RoomType[]>([])
 
-  const [page, setPage] = useState(1)
-  const [sortBy, setSortBy] = useState('number')
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc')
-  const [search, setSearch] = useState('')
-  const [appliedSearch, setAppliedSearch] = useState('')
-  // Фильтр по состоянию применяется сразу при выборе
-  const [status, setStatus] = useState<RoomStatus | ''>('')
+  // Начальные значения берём из адресной строки
+  const [filters, setFilters] = useState<RoomFilters>({
+    search: searchParams.get('search') ?? '',
+    status: searchParams.get('status') ?? '',
+    room_type_id: searchParams.get('room_type_id') ?? '',
+    floor: searchParams.get('floor') ?? '',
+    min_capacity: searchParams.get('min_capacity') ?? '',
+  })
+  const [page, setPage] = useState(Number(searchParams.get('page')) || 1)
+  const [sortBy, setSortBy] = useState(searchParams.get('sort_by') ?? 'number')
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>(
+    searchParams.get('sort_order') === 'desc' ? 'desc' : 'asc',
+  )
+
+  // Поля, которые вводятся с клавиатуры, применяем через 500 мс после ввода.
+  // Выпадающие списки применяем сразу: там одно действие, а не много нажатий
+  const search = searchValue(useDebounce(filters.search, 500))
+  const floor = useDebounce(filters.floor, 500)
+  const minCapacity = useDebounce(filters.min_capacity, 500)
+  const status = filters.status
+  const roomTypeId = filters.room_type_id
 
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+
+  // Категории загружаем один раз при открытии страницы
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadRoomTypes() {
+      try {
+        const result = await roomTypesApi.getAll(
+          { per_page: 100, sort_by: 'name' },
+          controller.signal,
+        )
+        setRoomTypes(result.items)
+      } catch (err) {
+        if (axios.isCancel(err)) return
+        showNotification('Не удалось загрузить список категорий', 'error')
+      }
+    }
+
+    loadRoomTypes()
+    return () => controller.abort()
+  }, [showNotification])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -48,8 +96,11 @@ export function RoomsList() {
             per_page: perPage,
             sort_by: sortBy,
             sort_order: sortOrder,
-            search: appliedSearch || undefined,
-            status: status || undefined,
+            search: search || undefined,
+            status: (status as RoomStatus) || undefined,
+            room_type_id: toNumber(roomTypeId),
+            floor: toNumber(floor),
+            min_capacity: toNumber(minCapacity),
           },
           controller.signal,
         )
@@ -57,6 +108,7 @@ export function RoomsList() {
       } catch (err) {
         if (axios.isCancel(err)) return
         setError(handleApiError(err))
+        showNotification('Не удалось загрузить номера', 'error')
       } finally {
         if (!controller.signal.aborted) setLoading(false)
       }
@@ -64,7 +116,36 @@ export function RoomsList() {
 
     loadRooms()
     return () => controller.abort()
-  }, [page, sortBy, sortOrder, appliedSearch, status, reloadKey])
+  }, [page, sortBy, sortOrder, search, status, roomTypeId, floor, minCapacity, reloadKey, showNotification])
+
+  // Применённые фильтры, страница и сортировка -> адресная строка
+  useEffect(() => {
+    const params = buildSearchParams({
+      search,
+      status,
+      room_type_id: roomTypeId,
+      floor,
+      min_capacity: minCapacity,
+      page: page > 1 ? page : '',
+      sort_by: sortBy !== 'number' ? sortBy : '',
+      sort_order: sortOrder !== 'asc' ? sortOrder : '',
+    })
+    // Меняем адрес, только если он действительно изменился
+    if (params.toString() !== searchParams.toString()) {
+      setSearchParams(params, { replace: true })
+    }
+  }, [search, status, roomTypeId, floor, minCapacity, page, sortBy, sortOrder, searchParams, setSearchParams])
+
+  // При изменении фильтра возвращаемся на первую страницу
+  function handleFilterChange(name: keyof RoomFilters, value: string) {
+    setFilters((prev) => ({ ...prev, [name]: value }))
+    setPage(1)
+  }
+
+  function handleReset() {
+    setFilters(emptyFilters)
+    setPage(1)
+  }
 
   function handleSort(field: string) {
     if (sortBy === field) {
@@ -73,24 +154,6 @@ export function RoomsList() {
       setSortBy(field)
       setSortOrder('asc')
     }
-    setPage(1)
-  }
-
-  function handleSearch(e: FormEvent) {
-    e.preventDefault()
-    const value = search.trim()
-    if (value.length === 1) {
-      showNotification('Введите хотя бы 2 символа для поиска', 'info')
-      return
-    }
-    setAppliedSearch(value)
-    setPage(1)
-  }
-
-  function handleReset() {
-    setSearch('')
-    setAppliedSearch('')
-    setStatus('')
     setPage(1)
   }
 
@@ -120,6 +183,21 @@ export function RoomsList() {
     )
   }
 
+  const activeFilters: ActiveFilter[] = []
+  if (search) activeFilters.push({ key: 'search', label: `Поиск: ${search}` })
+  if (status) {
+    activeFilters.push({ key: 'status', label: `Состояние: ${roomStatusNames[status as RoomStatus] ?? status}` })
+  }
+  if (roomTypeId) {
+    // Пока категории не загрузились, показываем id
+    const roomType = roomTypes.find((rt) => String(rt.id) === roomTypeId)
+    activeFilters.push({ key: 'room_type_id', label: `Категория: ${roomType ? roomType.name : roomTypeId}` })
+  }
+  if (floor) activeFilters.push({ key: 'floor', label: `Этаж: ${floor}` })
+  if (minCapacity) activeFilters.push({ key: 'min_capacity', label: `Мест от: ${minCapacity}` })
+
+  const hasFilters = activeFilters.length > 0
+
   return (
     <div>
       <div className={styles.header}>
@@ -129,31 +207,24 @@ export function RoomsList() {
         </Link>
       </div>
 
-      <form className={styles.filters} onSubmit={handleSearch}>
-        <input
-          type="text"
-          placeholder="Поиск по номеру или категории"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value as RoomStatus | '')
-            setPage(1)
-          }}
-        >
-          <option value="">Все состояния</option>
-          <option value="available">Доступен</option>
-          <option value="maintenance">На ремонте</option>
-        </select>
-        <Button type="submit">Найти</Button>
-        {(appliedSearch || status) && (
-          <Button variant="secondary" onClick={handleReset}>
-            Сбросить
-          </Button>
+      <RoomsFilters
+        filters={filters}
+        roomTypes={roomTypes}
+        onChange={handleFilterChange}
+        onReset={handleReset}
+      />
+
+      <div className={styles.filterErrors}>
+        {filters.search.trim().length === 1 && (
+          <span className={styles.fieldError}>Для поиска введите хотя бы 2 символа</span>
         )}
-      </form>
+      </div>
+
+      <ActiveFilters
+        filters={activeFilters}
+        onRemove={(key) => handleFilterChange(key as keyof RoomFilters, '')}
+        onClear={handleReset}
+      />
 
       {error && (
         <div className={styles.error}>
@@ -166,7 +237,19 @@ export function RoomsList() {
 
       {loading && <Loader />}
 
-      {!loading && data && (
+      {!loading && data && data.items.length === 0 && (
+        hasFilters ? (
+          <EmptyState
+            title="Ничего не найдено"
+            description="Попробуйте изменить параметры фильтра"
+            action={<Button onClick={handleReset}>Сбросить фильтры</Button>}
+          />
+        ) : (
+          <EmptyState title="Номеров пока нет" />
+        )
+      )}
+
+      {!loading && data && data.items.length > 0 && (
         <>
           <Table
             columns={[
@@ -204,7 +287,6 @@ export function RoomsList() {
               },
             ]}
             data={data.items}
-            emptyText={appliedSearch || status ? 'Ничего не найдено' : 'Номеров пока нет'}
           />
           <Pagination page={page} totalPages={data.total_pages} total={data.total} onChange={setPage} />
         </>
