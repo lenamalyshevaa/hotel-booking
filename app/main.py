@@ -12,13 +12,23 @@ from app.routers import bookings, health, reports, room_types, rooms, stats, use
 
 logger = logging.getLogger(__name__)
 
+# Сообщения приложения уровня INFO (например, события броней после commit)
+# выводим в консоль. Настраиваем только логгер "app", а не корневой,
+# чтобы не дублировать логи uvicorn и SQL-запросы при SQL_ECHO=true
+app_logger = logging.getLogger("app")
+app_logger.setLevel(logging.INFO)
+if not app_logger.handlers:
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s - %(message)s"))
+    app_logger.addHandler(handler)
+
 app = FastAPI(
     title=settings.app_name,
     description=(
         "Система бронирования номеров отеля: номерной фонд, поиск свободных "
         "номеров, бронирование, заселение/выселение, оплаты и отчёты."
     ),
-    version="0.6.0",
+    version="0.7.0",
     openapi_tags=[
         {"name": "room-types", "description": "Категории номеров (справочник)"},
         {"name": "rooms", "description": "Номерной фонд"},
@@ -40,17 +50,24 @@ app.add_middleware(
 )
 
 
-def error_body(detail: str, error_code: str, field: str | None = None) -> dict:
+def error_body(
+    detail: str, error_code: str, field: str | None = None, context: dict | None = None
+) -> dict:
     body = {"detail": detail, "error_code": error_code}
     if field is not None:
         body["field"] = field
+    if context is not None:
+        body["context"] = context
     return body
 
 
+# Все ошибки приложения, в том числе бизнес-ошибки (BusinessError и наследники),
+# обрабатываются здесь: код ответа и error_code берутся из класса исключения
 @app.exception_handler(AppError)
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     return JSONResponse(
-        status_code=exc.status_code, content=error_body(exc.detail, exc.error_code, exc.field)
+        status_code=exc.status_code,
+        content=error_body(exc.detail, exc.error_code, exc.field, exc.context),
     )
 
 

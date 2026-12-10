@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from pydantic import ConfigDict, Field, model_validator
 
-from app.models import BookingStatus
+from app.models import BookingStatus, PaymentMethod
 from app.schemas.common import Schema
 
 
@@ -43,3 +43,18 @@ class BookingResponse(Schema):
     total_price: Decimal
     created_at: datetime
     items: list[BookingRoomResponse]
+
+
+class PaymentCreate(Schema):
+    amount: Decimal = Field(gt=0, max_digits=10, decimal_places=2, examples=["2500.00"])
+    method: PaymentMethod
+
+
+class PaymentResponse(Schema):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    booking_id: int
+    amount: Decimal
+    method: PaymentMethod
+    paid_at: datetime

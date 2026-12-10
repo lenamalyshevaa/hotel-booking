@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import BookingStatus
 from app.routers.deps import PaginationDep, SortingDep
-from app.schemas.booking import BookingCreate, BookingResponse
+from app.schemas.booking import BookingCreate, BookingResponse, PaymentCreate, PaymentResponse
 from app.schemas.common import Page, error_responses
 from app.services.booking import BookingService
 
@@ -80,3 +80,81 @@ def list_bookings(
 def get_booking(booking_id: int, service: ServiceDep):
     """Получить бронь по id вместе с номерами и ценами."""
     return service.get(booking_id)
+
+
+# Смена статуса вынесена в отдельные действия, а не в общий PATCH:
+# так у каждого действия свои проверки (ТЗ, раздел 11)
+
+
+@router.post(
+    "/{booking_id}/confirm",
+    response_model=BookingResponse,
+    summary="Подтвердить бронь",
+    responses=error_responses(404, 409),
+)
+def confirm_booking(booking_id: int, service: ServiceDep):
+    """Подтвердить бронь. Возможно только из статуса pending, иначе 409."""
+    return service.confirm(booking_id)
+
+
+@router.post(
+    "/{booking_id}/check-in",
+    response_model=BookingResponse,
+    summary="Заселение",
+    responses=error_responses(400, 404, 409),
+)
+def check_in_booking(booking_id: int, service: ServiceDep):
+    """Заселить гостя. Возможно только из статуса confirmed (иначе 409)
+    и не раньше даты заезда (иначе 400, CHECK_IN_TOO_EARLY)."""
+    return service.check_in(booking_id)
+
+
+@router.post(
+    "/{booking_id}/check-out",
+    response_model=BookingResponse,
+    summary="Выселение",
+    responses=error_responses(400, 404, 409),
+)
+def check_out_booking(booking_id: int, service: ServiceDep):
+    """Выселить гостя. Возможно только из статуса checked_in (иначе 409)
+    и только при полной оплате (иначе 400, BOOKING_NOT_PAID). Номер освобождается."""
+    return service.check_out(booking_id)
+
+
+@router.post(
+    "/{booking_id}/cancel",
+    response_model=BookingResponse,
+    summary="Отменить бронь",
+    responses=error_responses(404, 409),
+)
+def cancel_booking(booking_id: int, service: ServiceDep):
+    """Отменить бронь. Возможно из статусов pending и confirmed, иначе 409.
+    Номер освобождается для новых броней."""
+    return service.cancel(booking_id)
+
+
+@router.post(
+    "/{booking_id}/payments",
+    response_model=PaymentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Зафиксировать оплату",
+    responses=error_responses(400, 404),
+)
+def add_payment(booking_id: int, data: PaymentCreate, service: ServiceDep):
+    """Зафиксировать оплату по брони (полную или частичную).
+
+    - сумма не больше остатка к оплате (иначе 400, PAYMENT_EXCEEDS_REMAINING)
+    - отменённые и завершённые брони не оплачиваются (400, PAYMENT_NOT_ALLOWED)
+    - оплата брони в статусе pending подтверждает её (статус confirmed)"""
+    return service.add_payment(booking_id, data)
+
+
+@router.get(
+    "/{booking_id}/payments",
+    response_model=list[PaymentResponse],
+    summary="Оплаты по брони",
+    responses=error_responses(404),
+)
+def list_payments(booking_id: int, service: ServiceDep):
+    """Все оплаты по брони в порядке поступления."""
+    return service.get_payments(booking_id)

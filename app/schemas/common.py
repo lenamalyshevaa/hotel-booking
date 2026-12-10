@@ -64,12 +64,15 @@ class ErrorResponse(BaseModel):
     detail: str
     error_code: str
     field: str | None = None
+    # Есть у бизнес-ошибок: подробности, например текущий статус брони или остаток к оплате
+    context: dict | None = None
 
 
 def error_responses(*codes: int) -> dict:
     descriptions = {
         400: "Некорректные данные (нарушено бизнес-правило или неверное поле сортировки)",
         404: "Объект не найден",
-        409: "Конфликт: значение уже занято или удаление нарушит целостность данных",
+        409: "Конфликт: значение уже занято, удаление нарушит целостность данных "
+        "или переход статуса брони недопустим",
     }
     return {code: {"model": ErrorResponse, "description": descriptions[code]} for code in codes}
