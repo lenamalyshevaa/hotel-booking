@@ -1,0 +1,70 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.header h1 {
+  margin: 0;
+}
+
+.periods {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.kpiCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1.25rem;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+}
+
+.kpiTitle {
+  color: #666;
+  font-size: 0.875rem;
+}
+
+.kpiValue {
+  font-size: 1.75rem;
+  font-weight: bold;
+  color: #333;
+  white-space: nowrap;
+}
+
+.kpiHint {
+  color: #888;
+  font-size: 0.8rem;
+}
+
+/* На широком экране два блока рядом, на узком друг под другом */
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 1rem;
+}
+
+.error {
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border-radius: 6px;
+  background: #fdecea;
+  color: #c0392b;
+}
+
+.error button {
+  margin-left: 1rem;
+}

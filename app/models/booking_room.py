@@ -62,5 +62,15 @@ class BookingRoom(Base):
     # Номер нужен всегда, когда показываем строку брони, поэтому грузим его JOIN-ом.
     room: Mapped[Room] = relationship(back_populates="booking_items", lazy="joined")
 
+    # Для ответа API: номер комнаты и категория без отдельных запросов,
+    # room и room_type уже загружены JOIN-ом
+    @property
+    def room_number(self) -> str:
+        return self.room.number
+
+    @property
+    def room_type(self) -> str:
+        return self.room.room_type.name
+
     def __repr__(self) -> str:
         return f"<BookingRoom booking_id={self.booking_id} room_id={self.room_id}>"

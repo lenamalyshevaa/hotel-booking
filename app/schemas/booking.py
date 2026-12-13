@@ -28,7 +28,17 @@ class BookingRoomResponse(Schema):
     model_config = ConfigDict(from_attributes=True)
 
     room_id: int
+    room_number: str
+    room_type: str
     price_per_night: Decimal
+
+
+class BookingGuest(Schema):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    full_name: str
+    email: str
 
 
 class BookingResponse(Schema):
@@ -36,6 +46,7 @@ class BookingResponse(Schema):
 
     id: int
     guest_id: int
+    guest: BookingGuest
     check_in: date
     check_out: date
     nights: int

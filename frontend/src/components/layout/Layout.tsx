@@ -6,6 +6,9 @@ const links = [
   { to: '/room-types', title: 'Категории номеров' },
   { to: '/rooms', title: 'Номера' },
   { to: '/users', title: 'Пользователи' },
+  { to: '/bookings', title: 'Брони' },
+  { to: '/dashboard', title: 'Дашборд' },
+  { to: '/reports', title: 'Отчёты' },
 ]
 
 export function Layout({ children }: { children: ReactNode }) {

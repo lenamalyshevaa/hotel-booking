@@ -15,7 +15,7 @@ import { useDebounce } from '../../hooks/useDebounce'
 import type { PaginatedResponse } from '../../types/common'
 import type { User, UserRole } from '../../types/user'
 import { handleApiError } from '../../utils/apiErrorHandler'
-import { roleNames } from '../../utils/labels'
+import { formatDate, roleNames } from '../../utils/labels'
 import { buildSearchParams, searchValue } from '../../utils/searchParams'
 import styles from '../Page.module.css'
 import { UsersFilters } from './UsersFilters'
@@ -24,11 +24,6 @@ import type { UserFilters } from './UsersFilters'
 const perPage = 10
 
 const emptyFilters: UserFilters = { search: '', role: '', has_bookings: '', created_from: '', created_to: '' }
-
-// 2026-11-01 -> 01.11.2026 для подписи в плашке
-function formatDate(value: string) {
-  return value.split('-').reverse().join('.')
-}
 
 export function UsersList() {
   const showNotification = useNotification()

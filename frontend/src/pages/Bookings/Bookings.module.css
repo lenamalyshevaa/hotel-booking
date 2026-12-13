@@ -1,0 +1,56 @@
+.badge {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.pending {
+  background: #fff4d6;
+  color: #8a6100;
+}
+
+.confirmed {
+  background: #e3f2fd;
+  color: #1a5f8f;
+}
+
+.checked_in {
+  background: #e2f5e9;
+  color: #1e7b45;
+}
+
+.checked_out {
+  background: #eeeeee;
+  color: #555;
+}
+
+.cancelled {
+  background: #fdecea;
+  color: #c0392b;
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.25rem;
+  background: white;
+  border-radius: 6px;
+}
+
+.label {
+  display: inline-block;
+  width: 110px;
+  color: #666;
+}
+
+.toPay {
+  color: #c0392b;
+}
+
+.subtitle {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1.15rem;
+}

@@ -1550,7 +1550,15 @@
                   "pm.test(\"Статус 200\", () => pm.response.to.have.status(200));",
                   "const b = pm.response.json();",
                   "pm.test(\"Та же бронь\", () => pm.expect(b.id).to.eql(Number(pm.collectionVariables.get(\"bookingId\"))));",
-                  "pm.test(\"Даты совпадают\", () => { pm.expect(b.check_in).to.eql(pm.collectionVariables.get(\"checkIn\")); pm.expect(b.check_out).to.eql(pm.collectionVariables.get(\"checkOut\")); });"
+                  "pm.test(\"Даты совпадают\", () => { pm.expect(b.check_in).to.eql(pm.collectionVariables.get(\"checkIn\")); pm.expect(b.check_out).to.eql(pm.collectionVariables.get(\"checkOut\")); });",
+                  "pm.test(\"Есть гость с именем\", () => {",
+                  "    pm.expect(b.guest.id).to.eql(b.guest_id);",
+                  "    pm.expect(b.guest.full_name).to.be.a(\"string\").and.not.empty;",
+                  "});",
+                  "pm.test(\"У номеров брони есть номер комнаты и категория\", () => b.items.forEach(i => {",
+                  "    pm.expect(i.room_number).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(i.room_type).to.be.a(\"string\").and.not.empty;",
+                  "}));"
                 ]
               }
             }

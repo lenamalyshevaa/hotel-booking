@@ -1,6 +1,17 @@
 import axios from 'axios'
 import type { ApiError } from '../types/common'
 
+// Бизнес-ошибки backend различаются не кодом ответа, а полем error_code,
+// поэтому для них свои тексты
+const errorCodeMessages: Record<string, string> = {
+  INVALID_STATUS_TRANSITION: 'Это действие недоступно для брони в текущем статусе',
+  CHECK_IN_TOO_EARLY: 'Заселить гостя можно не раньше даты заезда',
+  BOOKING_NOT_PAID: 'Бронь оплачена не полностью, выселение невозможно',
+  ROOMS_ALREADY_BOOKED: 'Номер уже занят на эти даты',
+  PAYMENT_NOT_ALLOWED: 'Оплату по этой брони принять нельзя',
+  PAYMENT_EXCEEDS_REMAINING: 'Сумма больше остатка к оплате',
+}
+
 // Текст ошибки для пользователя по коду ответа. Сообщения сервера на английском,
 // поэтому показываем свои. Через messages страница может задать текст
 // для конкретного кода, например для 409 при удалении.
@@ -12,6 +23,10 @@ export function handleApiError(error: unknown, messages: Record<number, string> 
     const status = error.response.status
     if (messages[status]) {
       return messages[status]
+    }
+    const errorCode = error.response.data?.error_code
+    if (errorCode && errorCodeMessages[errorCode]) {
+      return errorCodeMessages[errorCode]
     }
     switch (status) {
       case 400:

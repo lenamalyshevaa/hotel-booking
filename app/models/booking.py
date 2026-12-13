@@ -50,7 +50,11 @@ class Booking(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
-    guest: Mapped[User] = relationship(back_populates="bookings")
+    # Имя гостя показываем в списке броней. lazy="selectin": для N броней
+    # один дополнительный запрос WHERE id IN (...), а не N запросов.
+    # JOIN (lazy="joined") здесь не подходит: при get_for_update
+    # FOR UPDATE заблокировал бы ещё и строку пользователя.
+    guest: Mapped[User] = relationship(back_populates="bookings", lazy="selectin")
 
     # Номера брони нужны практически при любом показе брони, поэтому
     # lazy="selectin": для списка из N броней ORM делает 1 дополнительный
