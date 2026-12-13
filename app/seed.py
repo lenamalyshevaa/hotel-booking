@@ -1,5 +1,5 @@
 import argparse
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select, text
@@ -93,6 +93,30 @@ BOOKINGS = [
     (3, ["404", "405"], 25, 4, BookingStatus.pending, []),
 ]
 
+# Прошедшие брони за последний год (добавляются после BOOKINGS, чтобы
+# не поменялись id броней из BOOKINGS), чтобы в отчётах и на графике дашборда
+# были данные по месяцам: (гость, номера, сколько дней назад заезд, ночей)
+HISTORY = [
+    (0, ["101"], 290, 3),
+    (1, ["203"], 270, 2),
+    (0, ["401"], 250, 4),
+    (2, ["301"], 230, 5),
+    (3, ["103"], 190, 2),
+    (2, ["402"], 170, 3),
+    (4, ["204"], 140, 4),
+    (5, ["302"], 110, 6),
+    (3, ["201"], 85, 3),
+    (6, ["105"], 60, 2),
+    (4, ["401"], 40, 3),
+]
+
+# Сколько дней назад зарегистрирован каждый гость из GUESTS (по порядку)
+GUEST_DAYS_AGO = [300, 280, 240, 200, 150, 120, 90, 25, 10, 5]
+STAFF_DAYS_AGO = 400
+
+# Бронь оформляют за 14 дней до заезда, но не позже сегодняшнего дня
+BOOKED_DAYS_BEFORE = 14
+
 TABLES = ["payments", "booking_rooms", "bookings", "rooms", "room_types", "users"]
 
 
@@ -100,17 +124,29 @@ def reset(session: Session) -> None:
     session.execute(text(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE"))
 
 
+def at_noon(day: date) -> datetime:
+    return datetime.combine(day, time(12, 0)).astimezone()
+
+
 def seed(session: Session) -> None:
+    now = datetime.now().astimezone()
+    today = now.date()
+
     staff = [
-        User(email=e, full_name=n, phone=p, role=r, password_hash=hash_password(DEMO_PASSWORD))
+        User(
+            email=e, full_name=n, phone=p, role=r,
+            password_hash=hash_password(DEMO_PASSWORD),
+            created_at=now - timedelta(days=STAFF_DAYS_AGO),
+        )
         for e, n, p, r in STAFF
     ]
     guests = [
         User(
             email=e, full_name=n, phone=p, role=UserRole.guest,
             password_hash=hash_password(DEMO_PASSWORD),
+            created_at=now - timedelta(days=days_ago),
         )
-        for e, n, p in GUESTS
+        for (e, n, p), days_ago in zip(GUESTS, GUEST_DAYS_AGO)
     ]
     session.add_all(staff + guests)
 
@@ -126,8 +162,12 @@ def seed(session: Session) -> None:
     }
     session.add_all(rooms.values())
 
-    today = date.today()
-    for guest_idx, numbers, offset, nights, status, payments in BOOKINGS:
+    history = [
+        (guest_idx, numbers, -days_ago, nights, BookingStatus.checked_out,
+         [("1", PaymentMethod.card)])
+        for guest_idx, numbers, days_ago, nights in HISTORY
+    ]
+    for guest_idx, numbers, offset, nights, status, payments in BOOKINGS + history:
         check_in = today + timedelta(days=offset)
         booked_rooms = [rooms[n] for n in numbers]
         total = sum(r.room_type.price_per_night for r in booked_rooms) * nights
@@ -142,9 +182,16 @@ def seed(session: Session) -> None:
                 BookingRoom(room=r, price_per_night=r.room_type.price_per_night)
                 for r in booked_rooms
             ],
+            created_at=min(at_noon(check_in - timedelta(days=BOOKED_DAYS_BEFORE)), now),
         )
+        # Прошедшие брони оплачены в день заезда, будущие оплачены сегодня
+        paid_at = at_noon(check_in) if check_in < today else now
         booking.payments = [
-            Payment(amount=(total * Decimal(share)).quantize(Decimal("0.01")), method=method)
+            Payment(
+                amount=(total * Decimal(share)).quantize(Decimal("0.01")),
+                method=method,
+                paid_at=paid_at,
+            )
             for share, method in payments
         ]
         session.add(booking)

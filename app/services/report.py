@@ -1,10 +1,8 @@
-import csv
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
-from io import BytesIO, StringIO
+from io import BytesIO
 from pathlib import Path
 
-import xlsxwriter
 from jinja2 import Environment, FileSystemLoader
 from sqlalchemy.orm import Session
 from weasyprint import HTML
@@ -12,6 +10,7 @@ from weasyprint import HTML
 from app.core.errors import NotFoundError, check_range
 from app.models import BookingStatus, PaymentMethod
 from app.repositories.report import ReportRepository
+from app.services.export import Column, to_csv, to_excel
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 
@@ -34,6 +33,35 @@ def money(value: Decimal) -> str:
     return f"{value:,.2f}".replace(",", " ") + " руб."
 
 
+REVENUE_COLUMNS = [
+    Column("Месяц"),
+    Column("Количество оплат", "int", total=True),
+    Column("Сумма, руб.", "money", total=True),
+]
+
+ROOM_TYPE_COLUMNS = [
+    Column("Категория"),
+    Column("Броней", "int", total=True),
+    Column("Ночей", "int", total=True),
+    Column("Выручка, руб.", "money", total=True),
+    Column("Средняя цена за ночь, руб.", "money"),
+]
+
+# Сколько дней назад начинается период дашборда (включая сегодня)
+PERIOD_DAYS = {"week": 7, "month": 30, "year": 365}
+
+
+def period_start(period: str) -> datetime:
+    start = date.today() - timedelta(days=PERIOD_DAYS[period] - 1)
+    return datetime(start.year, start.month, start.day)
+
+
+def period_text(date_from: date | None, date_to: date | None) -> str:
+    period_from = date_from.strftime("%d.%m.%Y") if date_from else "начала"
+    period_to = date_to.strftime("%d.%m.%Y") if date_to else "сегодня"
+    return f"с {period_from} по {period_to}"
+
+
 templates = Environment(loader=FileSystemLoader(TEMPLATES_DIR), autoescape=True)
 templates.filters["money"] = money
 
@@ -53,64 +81,91 @@ class ReportService:
         }
 
     def revenue_csv(self, report: dict):
-        output = StringIO()
-        writer = csv.writer(output, delimiter=";")
-
-        def take() -> str:
-            text = output.getvalue()
-            output.seek(0)
-            output.truncate(0)
-            return text
-
-        # BOM в начале файла, чтобы Excel открыл кириллицу в UTF-8 без кракозябр.
-        yield "﻿"
-        writer.writerow(["Месяц", "Количество оплат", "Сумма"])
-        yield take()
-        for month in report["months"]:
-            writer.writerow([month["month"], month["payments"], str(month["amount"])])
-            yield take()
+        rows = [[m["month"], m["payments"], m["amount"]] for m in report["months"]]
         payments = sum(m["payments"] for m in report["months"])
-        writer.writerow(["Итого", payments, str(report["total_amount"])])
-        yield take()
+        return to_csv(REVENUE_COLUMNS, rows, ["Итого", payments, report["total_amount"]])
 
     def revenue_excel(self, report: dict) -> BytesIO:
-        output = BytesIO()
-        workbook = xlsxwriter.Workbook(output, {"in_memory": True})
-        sheet = workbook.add_worksheet("Выручка")
+        rows = [[m["month"], m["payments"], m["amount"]] for m in report["months"]]
+        title = f"Выручка по месяцам {period_text(report['date_from'], report['date_to'])}"
+        return to_excel(title, "Выручка", REVENUE_COLUMNS, rows)
 
-        title = workbook.add_format({"bold": True, "font_size": 14})
-        header = workbook.add_format({"bold": True, "bg_color": "#D9E1F2", "border": 1})
-        cell = workbook.add_format({"border": 1})
-        amount = workbook.add_format({"border": 1, "num_format": "#,##0.00"})
-        total_label = workbook.add_format({"bold": True, "border": 1})
-        total_amount = workbook.add_format({"bold": True, "border": 1, "num_format": "#,##0.00"})
+    # Аналитический отчёт: выручка по категориям номеров
 
-        period_from = report["date_from"].strftime("%d.%m.%Y") if report["date_from"] else "начала"
-        period_to = report["date_to"].strftime("%d.%m.%Y") if report["date_to"] else "сегодня"
-        sheet.write(0, 0, f"Выручка по месяцам с {period_from} по {period_to}", title)
+    def revenue_by_room_type(self, date_from: date | None, date_to: date | None) -> dict:
+        check_range(date_from, date_to, "date_from", "date_to")
+        items = [row._asdict() for row in self.repo.revenue_by_room_type(date_from, date_to)]
+        return {
+            "date_from": date_from,
+            "date_to": date_to,
+            "total_revenue": sum((i["revenue"] for i in items), start=Decimal(0)),
+            "items": items,
+        }
 
-        sheet.write_row(2, 0, ["Месяц", "Количество оплат", "Сумма, руб."], header)
-        row = 3
-        for month in report["months"]:
-            sheet.write(row, 0, month["month"], cell)
-            sheet.write_number(row, 1, month["payments"], cell)
-            sheet.write_number(row, 2, float(month["amount"]), amount)
-            row += 1
+    def room_type_rows(self, report: dict) -> list[list]:
+        return [
+            [i["room_type"], i["bookings"], i["nights"], i["revenue"], i["avg_price_per_night"]]
+            for i in report["items"]
+        ]
 
-        sheet.write(row, 0, "Итого", total_label)
-        if report["months"]:
-            sheet.write_formula(row, 1, f"=SUM(B4:B{row})", total_label)
-            sheet.write_formula(row, 2, f"=SUM(C4:C{row})", total_amount)
+    def room_type_csv(self, report: dict):
+        items = report["items"]
+        total_row = [
+            "Итого",
+            sum(i["bookings"] for i in items),
+            sum(i["nights"] for i in items),
+            report["total_revenue"],
+            "",
+        ]
+        return to_csv(ROOM_TYPE_COLUMNS, self.room_type_rows(report), total_row)
+
+    def room_type_excel(self, report: dict) -> BytesIO:
+        title = (
+            "Выручка по категориям номеров "
+            f"{period_text(report['date_from'], report['date_to'])}"
+        )
+        return to_excel(title, "По категориям", ROOM_TYPE_COLUMNS, self.room_type_rows(report))
+
+    # Дашборд
+
+    def dashboard_kpi(self, period: str) -> dict:
+        since = period_start(period)
+        revenue = self.repo.revenue_since(since)
+        bookings = self.repo.bookings_since(since)
+        return {
+            "period": period,
+            "date_from": since.date(),
+            "revenue": revenue.amount,
+            "payments": revenue.payments,
+            "bookings": bookings.count,
+            "avg_booking_price": bookings.avg_price or Decimal(0),
+            "new_guests": self.repo.new_guests_since(since),
+        }
+
+    def revenue_chart(self, period: str) -> list[dict]:
+        """Точки для графика выручки: по дням за неделю и месяц, по месяцам
+        за год. Дни и месяцы без оплат добавляем с нулём, иначе на графике
+        линия соединит соседние точки и провала не будет видно."""
+        since = period_start(period)
+        if period == "year":
+            rows = self.repo.revenue_by_month_since(since)
+            dates = []
+            current = since.date().replace(day=1)
+            while current <= date.today():
+                dates.append(current)
+                # Первое число следующего месяца
+                current = (current + timedelta(days=32)).replace(day=1)
         else:
-            sheet.write_number(row, 1, 0, total_label)
-            sheet.write_number(row, 2, 0, total_amount)
+            rows = self.repo.revenue_by_day(since)
+            days = (date.today() - since.date()).days + 1
+            dates = [since.date() + timedelta(days=i) for i in range(days)]
 
-        sheet.set_column(0, 0, 14)
-        sheet.set_column(1, 1, 20)
-        sheet.set_column(2, 2, 18)
-        workbook.close()
-        output.seek(0)
-        return output
+        amounts = {row.date: row.amount for row in rows}
+        return [{"date": d, "amount": amounts.get(d, Decimal(0))} for d in dates]
+
+    def top_room_types(self, limit: int) -> list[dict]:
+        rows = self.repo.revenue_by_room_type(None, None, limit=limit)
+        return [row._asdict() for row in rows]
 
     def booking_invoice(self, booking_id: int) -> bytes:
         booking = self.repo.booking_for_invoice(booking_id)
