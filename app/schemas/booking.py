@@ -8,7 +8,9 @@ from app.schemas.common import Schema
 
 
 class BookingCreate(Schema):
-    guest_id: int = Field(examples=[4])
+    # Гостю указывать не нужно: бронь оформляется на него самого.
+    # Администратор указывает гостя, за которого оформляет бронь
+    guest_id: int | None = Field(default=None, examples=[4])
     room_ids: list[int] = Field(min_length=1, max_length=10, examples=[[1]])
     check_in: date
     check_out: date

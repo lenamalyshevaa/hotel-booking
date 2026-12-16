@@ -12,6 +12,7 @@ import { Loader } from '../../components/ui/Loader'
 import { Pagination } from '../../components/ui/Pagination'
 import { SortHeader } from '../../components/ui/SortHeader'
 import { Table } from '../../components/ui/Table'
+import { useAuth } from '../../contexts/AuthContext'
 import { useDebounce } from '../../hooks/useDebounce'
 import type { PaginatedResponse } from '../../types/common'
 import type { Room, RoomStatus } from '../../types/room'
@@ -29,6 +30,8 @@ const emptyFilters: RoomFilters = { search: '', status: '', room_type_id: '', fl
 
 export function RoomsList() {
   const showNotification = useNotification()
+  const { hasRole } = useAuth()
+  const canEdit = hasRole('manager')
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [data, setData] = useState<PaginatedResponse<Room> | null>(null)
@@ -202,9 +205,11 @@ export function RoomsList() {
     <div>
       <div className={styles.header}>
         <h1>Номера</h1>
-        <Link to="/rooms/new">
-          <Button>Добавить номер</Button>
-        </Link>
+        {canEdit && (
+          <Link to="/rooms/new">
+            <Button>Добавить номер</Button>
+          </Link>
+        )}
       </div>
 
       <RoomsFilters
@@ -267,24 +272,29 @@ export function RoomsList() {
                 title: sortTitle('status', 'Состояние'),
                 render: (room) => roomStatusNames[room.status],
               },
-              {
-                key: 'id',
-                title: 'Действия',
-                render: (room) => (
-                  <div className={styles.rowActions}>
-                    <Link to={`/rooms/${room.id}/edit`}>
-                      <Button variant="secondary">Редактировать</Button>
-                    </Link>
-                    <Button
-                      variant="danger"
-                      onClick={() => handleDelete(room)}
-                      disabled={deletingId === room.id}
-                    >
-                      {deletingId === room.id ? 'Удаление...' : 'Удалить'}
-                    </Button>
-                  </div>
-                ),
-              },
+              // Изменять и удалять может только менеджер, остальные видят список
+              ...(canEdit
+                ? [
+                  {
+                    key: 'id' as const,
+                    title: 'Действия',
+                    render: (room: Room) => (
+                      <div className={styles.rowActions}>
+                        <Link to={`/rooms/${room.id}/edit`}>
+                          <Button variant="secondary">Редактировать</Button>
+                        </Link>
+                        <Button
+                          variant="danger"
+                          onClick={() => handleDelete(room)}
+                          disabled={deletingId === room.id}
+                        >
+                          {deletingId === room.id ? 'Удаление...' : 'Удалить'}
+                        </Button>
+                      </div>
+                    ),
+                  },
+                ]
+                : []),
             ]}
             data={data.items}
           />

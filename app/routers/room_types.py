@@ -4,13 +4,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import Authenticated, ManagerOnly
 from app.database import get_db
 from app.routers.deps import PaginationDep, SearchQuery, SortingDep
 from app.schemas.common import Page, error_responses
 from app.schemas.room_type import RoomTypeCreate, RoomTypeResponse, RoomTypeUpdate
 from app.services.room_type import RoomTypeService
 
-router = APIRouter(prefix="/room-types", tags=["room-types"])
+router = APIRouter(prefix="/room-types", tags=["room-types"], responses=error_responses(401, 403))
 
 
 def get_service(db: Annotated[Session, Depends(get_db)]) -> RoomTypeService:
@@ -26,6 +27,7 @@ ServiceDep = Annotated[RoomTypeService, Depends(get_service)]
     status_code=status.HTTP_201_CREATED,
     summary="Создать категорию номера",
     responses=error_responses(409),
+    dependencies=[ManagerOnly],
 )
 def create_room_type(data: RoomTypeCreate, service: ServiceDep):
     """Создать категорию номера. Название должно быть уникальным, иначе 409."""
@@ -37,6 +39,7 @@ def create_room_type(data: RoomTypeCreate, service: ServiceDep):
     response_model=Page[RoomTypeResponse],
     summary="Список категорий",
     responses=error_responses(400),
+    dependencies=[Authenticated],
 )
 def list_room_types(
     service: ServiceDep,
@@ -65,6 +68,7 @@ def list_room_types(
     response_model=RoomTypeResponse,
     summary="Категория по id",
     responses=error_responses(404),
+    dependencies=[Authenticated],
 )
 def get_room_type(room_type_id: int, service: ServiceDep):
     """Получить категорию по id."""
@@ -76,6 +80,7 @@ def get_room_type(room_type_id: int, service: ServiceDep):
     response_model=RoomTypeResponse,
     summary="Полностью заменить категорию",
     responses=error_responses(404, 409),
+    dependencies=[ManagerOnly],
 )
 def replace_room_type(room_type_id: int, data: RoomTypeCreate, service: ServiceDep):
     """Полностью заменить категорию: неприсланные поля получают значения по умолчанию."""
@@ -87,6 +92,7 @@ def replace_room_type(room_type_id: int, data: RoomTypeCreate, service: ServiceD
     response_model=RoomTypeResponse,
     summary="Изменить отдельные поля категории",
     responses=error_responses(404, 409),
+    dependencies=[ManagerOnly],
 )
 def update_room_type(room_type_id: int, data: RoomTypeUpdate, service: ServiceDep):
     """Изменить только присланные поля категории."""
@@ -99,6 +105,7 @@ def update_room_type(room_type_id: int, data: RoomTypeUpdate, service: ServiceDe
     summary="Удалить категорию",
     description="Нельзя удалить категорию, к которой привязаны номера (409).",
     responses=error_responses(404, 409),
+    dependencies=[ManagerOnly],
 )
 def delete_room_type(room_type_id: int, service: ServiceDep) -> None:
     service.delete(room_type_id)

@@ -37,6 +37,7 @@ class UserUpdate(PatchSchema):
     full_name: FullName | None = None
     phone: Phone | None = None
     role: UserRole | None = None
+    is_active: bool | None = None
 
 
 class UserResponse(Schema):
@@ -47,4 +48,5 @@ class UserResponse(Schema):
     full_name: str
     phone: str | None
     role: UserRole
+    is_active: bool
     created_at: datetime

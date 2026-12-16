@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import ManagerOnly
 from app.database import get_db
 from app.models import UserRole
 from app.routers.deps import PaginationDep, SearchQuery, SortingDep
@@ -11,7 +12,13 @@ from app.schemas.common import Page, error_responses
 from app.schemas.user import UserCreate, UserResponse, UserUpdate
 from app.services.user import UserService
 
-router = APIRouter(prefix="/users", tags=["users"])
+# Учётными записями управляет только менеджер
+router = APIRouter(
+    prefix="/users",
+    tags=["users"],
+    dependencies=[ManagerOnly],
+    responses=error_responses(401, 403),
+)
 
 
 def get_service(db: Annotated[Session, Depends(get_db)]) -> UserService:

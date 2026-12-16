@@ -10,6 +10,7 @@ const errorCodeMessages: Record<string, string> = {
   ROOMS_ALREADY_BOOKED: 'Номер уже занят на эти даты',
   PAYMENT_NOT_ALLOWED: 'Оплату по этой брони принять нельзя',
   PAYMENT_EXCEEDS_REMAINING: 'Сумма больше остатка к оплате',
+  CANCEL_TOO_LATE: 'Отменить бронь можно только до дня заезда',
 }
 
 // Текст ошибки для пользователя по коду ответа. Сообщения сервера на английском,
@@ -31,6 +32,10 @@ export function handleApiError(error: unknown, messages: Record<number, string> 
     switch (status) {
       case 400:
         return 'Неверные данные'
+      case 401:
+        return 'Нужно войти в систему'
+      case 403:
+        return 'Недостаточно прав для этого действия'
       case 404:
         return 'Запись не найдена'
       case 409:

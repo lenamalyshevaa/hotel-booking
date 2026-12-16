@@ -11,6 +11,7 @@ import { Loader } from '../../components/ui/Loader'
 import { Pagination } from '../../components/ui/Pagination'
 import { SortHeader } from '../../components/ui/SortHeader'
 import { Table } from '../../components/ui/Table'
+import { useAuth } from '../../contexts/AuthContext'
 import { useDebounce } from '../../hooks/useDebounce'
 import type { PaginatedResponse } from '../../types/common'
 import type { RoomType } from '../../types/roomType'
@@ -27,6 +28,8 @@ const emptyFilters: RoomTypeFilters = { search: '', min_capacity: '', min_price:
 
 export function RoomTypesList() {
   const showNotification = useNotification()
+  const { hasRole } = useAuth()
+  const canEdit = hasRole('manager')
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [data, setData] = useState<PaginatedResponse<RoomType> | null>(null)
@@ -187,9 +190,11 @@ export function RoomTypesList() {
     <div>
       <div className={styles.header}>
         <h1>Категории номеров</h1>
-        <Link to="/room-types/new">
-          <Button>Добавить категорию</Button>
-        </Link>
+        {canEdit && (
+          <Link to="/room-types/new">
+            <Button>Добавить категорию</Button>
+          </Link>
+        )}
       </div>
 
       <RoomTypesFilters filters={filters} onChange={handleFilterChange} onReset={handleReset} />
@@ -243,24 +248,29 @@ export function RoomTypesList() {
                 render: (roomType) => formatPrice(roomType.price_per_night),
               },
               { key: 'description', title: 'Описание' },
-              {
-                key: 'id',
-                title: 'Действия',
-                render: (roomType) => (
-                  <div className={styles.rowActions}>
-                    <Link to={`/room-types/${roomType.id}/edit`}>
-                      <Button variant="secondary">Редактировать</Button>
-                    </Link>
-                    <Button
-                      variant="danger"
-                      onClick={() => handleDelete(roomType)}
-                      disabled={deletingId === roomType.id}
-                    >
-                      {deletingId === roomType.id ? 'Удаление...' : 'Удалить'}
-                    </Button>
-                  </div>
-                ),
-              },
+              // Изменять и удалять может только менеджер, остальные видят список
+              ...(canEdit
+                ? [
+                  {
+                    key: 'id' as const,
+                    title: 'Действия',
+                    render: (roomType: RoomType) => (
+                      <div className={styles.rowActions}>
+                        <Link to={`/room-types/${roomType.id}/edit`}>
+                          <Button variant="secondary">Редактировать</Button>
+                        </Link>
+                        <Button
+                          variant="danger"
+                          onClick={() => handleDelete(roomType)}
+                          disabled={deletingId === roomType.id}
+                        >
+                          {deletingId === roomType.id ? 'Удаление...' : 'Удалить'}
+                        </Button>
+                      </div>
+                    ),
+                  },
+                ]
+                : []),
             ]}
             data={data.items}
           />

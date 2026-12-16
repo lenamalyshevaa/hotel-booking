@@ -56,3 +56,29 @@
   font-size: 0.85rem;
   text-align: center;
 }
+
+/* Блок пользователя прижат к правому краю шапки */
+.user {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.role {
+  color: #b9c9dc;
+}
+
+.logout {
+  padding: 0.35rem 0.9rem;
+  border: 1px solid #b9c9dc;
+  border-radius: 4px;
+  background: transparent;
+  color: white;
+  cursor: pointer;
+}
+
+.logout:hover {
+  background: rgba(255, 255, 255, 0.1);
+}

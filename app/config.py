@@ -19,6 +19,13 @@ class Settings(BaseSettings):
     # С каких адресов браузеру разрешено обращаться к API (адрес frontend)
     cors_origins: list[str] = ["http://localhost:5173"]
 
+    # Ключ подписи JWT. Обязательный: задаётся в .env, в коде его нет.
+    # Сгенерировать: python -c "import secrets; print(secrets.token_urlsafe(32))"
+    secret_key: str
+    jwt_algorithm: str = "HS256"
+    # Токен живёт 30 минут, потом нужно войти заново
+    access_token_expire_minutes: int = 30
+
     db_pool_size: int = 10
     db_max_overflow: int = 20
     db_pool_timeout: int = 30

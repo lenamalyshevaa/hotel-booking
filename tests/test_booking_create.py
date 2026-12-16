@@ -68,9 +68,9 @@ def test_maintenance_room_is_rejected(make_booking, rooms):
     assert error.value.field == "room_ids"
 
 
-def test_cancelled_booking_frees_room(service, make_booking, rooms, notifications):
+def test_cancelled_booking_frees_room(service, make_booking, rooms, notifications, admin):
     booking = make_booking(room_ids=[rooms[0].id])
-    service.cancel(booking.id)
+    service.cancel(booking.id, admin)
 
     again = make_booking(room_ids=[rooms[0].id])
 

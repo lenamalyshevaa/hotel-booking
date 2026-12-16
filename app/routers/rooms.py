@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import ManagerOnly, Staff
 from app.database import get_db
 from app.models import RoomStatus
 from app.routers.deps import PaginationDep, SearchQuery, SortingDep
@@ -11,7 +12,10 @@ from app.schemas.common import Page, error_responses
 from app.schemas.room import RoomCreate, RoomResponse, RoomUpdate
 from app.services.room import RoomService
 
-router = APIRouter(prefix="/rooms", tags=["rooms"])
+# Номерной фонд видят администратор и менеджер, меняет только менеджер
+router = APIRouter(
+    prefix="/rooms", tags=["rooms"], dependencies=[Staff], responses=error_responses(401, 403)
+)
 
 
 def get_service(db: Annotated[Session, Depends(get_db)]) -> RoomService:
@@ -27,6 +31,7 @@ ServiceDep = Annotated[RoomService, Depends(get_service)]
     status_code=status.HTTP_201_CREATED,
     summary="Создать номер",
     responses=error_responses(400, 409),
+    dependencies=[ManagerOnly],
 )
 def create_room(data: RoomCreate, service: ServiceDep):
     """Создать номер. Номер должен быть уникальным, категория должна существовать."""
@@ -87,6 +92,7 @@ def get_room(room_id: int, service: ServiceDep):
     response_model=RoomResponse,
     summary="Полностью заменить номер",
     responses=error_responses(400, 404, 409),
+    dependencies=[ManagerOnly],
 )
 def replace_room(room_id: int, data: RoomCreate, service: ServiceDep):
     """Полностью заменить номер: неприсланный статус вернётся к available."""
@@ -98,6 +104,7 @@ def replace_room(room_id: int, data: RoomCreate, service: ServiceDep):
     response_model=RoomResponse,
     summary="Изменить отдельные поля номера",
     responses=error_responses(400, 404, 409),
+    dependencies=[ManagerOnly],
 )
 def update_room(room_id: int, data: RoomUpdate, service: ServiceDep):
     """Изменить только присланные поля номера."""
@@ -113,6 +120,7 @@ def update_room(room_id: int, data: RoomUpdate, service: ServiceDep):
         "Чтобы вывести номер из продажи, поставьте статус maintenance."
     ),
     responses=error_responses(404, 409),
+    dependencies=[ManagerOnly],
 )
 def delete_room(room_id: int, service: ServiceDep) -> None:
     service.delete(room_id)

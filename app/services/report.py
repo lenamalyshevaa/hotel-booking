@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session
 from weasyprint import HTML
 
 from app.core.errors import NotFoundError, check_range
-from app.models import BookingStatus, PaymentMethod
+from app.models import BookingStatus, PaymentMethod, User
 from app.repositories.report import ReportRepository
+from app.services.booking import check_booking_access
 from app.services.export import Column, to_csv, to_excel
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
@@ -167,10 +168,11 @@ class ReportService:
         rows = self.repo.revenue_by_room_type(None, None, limit=limit)
         return [row._asdict() for row in rows]
 
-    def booking_invoice(self, booking_id: int) -> bytes:
+    def booking_invoice(self, booking_id: int, user: User) -> bytes:
         booking = self.repo.booking_for_invoice(booking_id)
         if booking is None:
             raise NotFoundError(f"Booking {booking_id} not found")
+        check_booking_access(booking, user)
 
         paid = sum((p.amount for p in booking.payments), start=Decimal(0))
         html = templates.get_template("invoice.html").render(

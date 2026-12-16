@@ -1,0 +1,37 @@
+.page {
+  display: flex;
+  justify-content: center;
+  padding-top: 2rem;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 380px;
+  padding: 2rem;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+}
+
+.form h1 {
+  margin-top: 0;
+}
+
+.form button {
+  margin-top: 0.5rem;
+}
+
+.error {
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  border-radius: 6px;
+  background: #fdecea;
+  color: #c0392b;
+}
+
+.note {
+  margin-bottom: 0;
+  color: #666;
+}

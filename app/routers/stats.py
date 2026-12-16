@@ -3,11 +3,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import ManagerOnly
 from app.database import get_db
+from app.schemas.common import error_responses
 from app.schemas.stats import BookingStats, RoomStats
 from app.services.stats import StatsService
 
-router = APIRouter(tags=["stats"])
+router = APIRouter(
+    tags=["stats"], dependencies=[ManagerOnly], responses=error_responses(401, 403)
+)
 
 
 def get_service(db: Annotated[Session, Depends(get_db)]) -> StatsService:

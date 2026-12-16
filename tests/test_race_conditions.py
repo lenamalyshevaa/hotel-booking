@@ -41,11 +41,11 @@ def run_in_parallel(func, count=2):
         return [f.result() for f in futures]
 
 
-def test_parallel_bookings_of_same_room(service, guest, rooms):
+def test_parallel_bookings_of_same_room(service, guest, rooms, admin):
     """Два гостя одновременно бронируют последний свободный номер: успешна только одна бронь."""
     data = BookingCreate(guest_id=guest.id, room_ids=[rooms[0].id], check_in=TODAY, check_out=TOMORROW)
 
-    results = run_in_parallel(lambda s: s.create(data), count=5)
+    results = run_in_parallel(lambda s: s.create(data, admin), count=5)
 
     errors = [r for r in results if isinstance(r, Exception)]
     assert len(results) - len(errors) == 1
@@ -53,7 +53,7 @@ def test_parallel_bookings_of_same_room(service, guest, rooms):
     assert all(isinstance(e, RoomsAlreadyBookedError) for e in errors)
 
 
-def test_parallel_payments_do_not_overpay(service, make_booking, notifications):
+def test_parallel_payments_do_not_overpay(service, make_booking, notifications, admin):
     """Два кассира одновременно вносят полную стоимость: проходит только одна оплата."""
     booking = make_booking()  # 4000 руб.
     full = PaymentCreate(amount=Decimal("4000"), method=PaymentMethod.card)
@@ -63,7 +63,7 @@ def test_parallel_payments_do_not_overpay(service, make_booking, notifications):
     errors = [r for r in results if isinstance(r, Exception)]
     assert len(errors) == 1
     assert isinstance(errors[0], PaymentExceedsRemainingError)
-    assert sum(p.amount for p in service.get_payments(booking.id)) == Decimal("4000.00")
+    assert sum(p.amount for p in service.get_payments(booking.id, admin)) == Decimal("4000.00")
 
 
 def test_parallel_confirm(service, make_booking, notifications):
@@ -78,7 +78,7 @@ def test_parallel_confirm(service, make_booking, notifications):
     assert len(notifications) == 1
 
 
-def test_second_transaction_waits_for_lock(service, make_booking, notifications):
+def test_second_transaction_waits_for_lock(service, make_booking, notifications, admin):
     """Показываем саму блокировку: пока первая транзакция держит FOR UPDATE,
     оплата из второй ждёт и выполняется только после commit первой."""
     booking = make_booking()
@@ -99,7 +99,7 @@ def test_second_transaction_waits_for_lock(service, make_booking, notifications)
     second.join(timeout=5)
 
     assert still_waiting, "оплата должна ждать снятия блокировки"
-    assert len(service.get_payments(booking.id)) == 1
+    assert len(service.get_payments(booking.id, admin)) == 1
 
 
 def _pay_in_new_session(booking_id, payment):

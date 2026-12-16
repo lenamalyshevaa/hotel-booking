@@ -30,6 +30,20 @@ class ConflictError(AppError):
     error_code = "CONFLICT"
 
 
+class UnauthorizedError(AppError):
+    """Нет токена, токен неверный или истёк (401)."""
+
+    status_code = 401
+    error_code = "UNAUTHORIZED"
+
+
+class ForbiddenError(AppError):
+    """Пользователь известен, но этого действия ему делать нельзя (403)."""
+
+    status_code = 403
+    error_code = "FORBIDDEN"
+
+
 # Бизнес-ошибки: запрос составлен правильно, но нарушает правило предметной области.
 # У каждой свой error_code, чтобы клиент мог отличить одну ошибку от другой
 # и показать пользователю понятное сообщение.
@@ -115,4 +129,16 @@ class PaymentExceedsRemainingError(BusinessError):
             f"Payment amount {amount} exceeds remaining amount {remaining}",
             field="amount",
             context={"amount": amount, "remaining": remaining},
+        )
+
+
+class CancelTooLateError(BusinessError):
+    """Гость отменяет бронь в день заезда или позже (правило 5 из ТЗ)."""
+
+    error_code = "CANCEL_TOO_LATE"
+
+    def __init__(self, booking_id: int, check_in: str) -> None:
+        super().__init__(
+            f"Booking {booking_id} can be cancelled by the guest only before {check_in}",
+            context={"check_in": check_in},
         )

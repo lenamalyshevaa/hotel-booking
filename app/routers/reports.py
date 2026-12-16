@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import CurrentUser, ManagerOnly
 from app.database import get_db
 from app.schemas.common import error_responses
 from app.schemas.report import (
@@ -16,7 +17,7 @@ from app.schemas.report import (
 )
 from app.services.report import ReportService
 
-router = APIRouter(tags=["reports"])
+router = APIRouter(tags=["reports"], responses=error_responses(401, 403))
 
 CSV_TYPE = "text/csv; charset=utf-8"
 EXCEL_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -49,6 +50,7 @@ def file_response(content, media_type: str, filename: str) -> StreamingResponse:
         200: {"content": {"text/csv": {}, EXCEL_TYPE: {}}},
         **error_responses(400),
     },
+    dependencies=[ManagerOnly],
 )
 def revenue_by_month(
     service: ServiceDep,
@@ -79,6 +81,7 @@ def revenue_by_month(
         200: {"content": {"text/csv": {}, EXCEL_TYPE: {}}},
         **error_responses(400),
     },
+    dependencies=[ManagerOnly],
 )
 def revenue_by_room_type(
     service: ServiceDep,
@@ -105,6 +108,7 @@ def revenue_by_room_type(
     "/reports/dashboard/kpi",
     response_model=DashboardKPI,
     summary="Дашборд: ключевые показатели за период",
+    dependencies=[ManagerOnly],
 )
 def dashboard_kpi(service: ServiceDep, period: PeriodQuery = "month"):
     """- **revenue**, **payments**: сумма и количество оплат за период
@@ -117,6 +121,7 @@ def dashboard_kpi(service: ServiceDep, period: PeriodQuery = "month"):
     "/reports/dashboard/revenue-chart",
     response_model=list[ChartPoint],
     summary="Дашборд: выручка для графика",
+    dependencies=[ManagerOnly],
 )
 def dashboard_revenue_chart(service: ServiceDep, period: PeriodQuery = "month"):
     """Выручка по дням (неделя, месяц) или по месяцам (год).
@@ -128,6 +133,7 @@ def dashboard_revenue_chart(service: ServiceDep, period: PeriodQuery = "month"):
     "/reports/dashboard/top-room-types",
     response_model=list[RoomTypeRevenue],
     summary="Дашборд: самые доходные категории номеров",
+    dependencies=[ManagerOnly],
 )
 def dashboard_top_room_types(
     service: ServiceDep,
@@ -141,11 +147,12 @@ def dashboard_top_room_types(
     "/bookings/{booking_id}/invoice",
     summary="Печатная форма: счёт по брони (PDF)",
     response_class=Response,
-    responses={200: {"content": {"application/pdf": {}}}, **error_responses(404)},
+    responses={200: {"content": {"application/pdf": {}}}, **error_responses(401, 403, 404)},
 )
-def booking_invoice(booking_id: int, service: ServiceDep):
-    """Счёт за проживание: гость, период, номера с ценой за ночь, итог, оплаты и остаток."""
-    pdf = service.booking_invoice(booking_id)
+def booking_invoice(booking_id: int, service: ServiceDep, user: CurrentUser):
+    """Счёт за проживание: гость, период, номера с ценой за ночь, итог, оплаты и остаток.
+    Гость может скачать счёт только по своей брони."""
+    pdf = service.booking_invoice(booking_id, user)
     return Response(
         pdf,
         media_type="application/pdf",

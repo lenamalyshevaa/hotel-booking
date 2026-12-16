@@ -1,17 +1,21 @@
 import type { ReactNode } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../contexts/AuthContext'
+import { roleNames } from '../../utils/labels'
 import styles from './Layout.module.css'
-
-const links = [
-  { to: '/room-types', title: 'Категории номеров' },
-  { to: '/rooms', title: 'Номера' },
-  { to: '/users', title: 'Пользователи' },
-  { to: '/bookings', title: 'Брони' },
-  { to: '/dashboard', title: 'Дашборд' },
-  { to: '/reports', title: 'Отчёты' },
-]
+import { sections } from './sections'
 
 export function Layout({ children }: { children: ReactNode }) {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
+
+  function handleLogout() {
+    logout()
+    navigate('/login')
+  }
+
+  const links = user ? sections.filter((section) => section.roles.includes(user.role)) : []
+
   return (
     <div className={styles.layout}>
       <header className={styles.header}>
@@ -29,6 +33,16 @@ export function Layout({ children }: { children: ReactNode }) {
             </NavLink>
           ))}
         </nav>
+        {user && (
+          <div className={styles.user}>
+            <span>
+              {user.full_name} <span className={styles.role}>({roleNames[user.role]})</span>
+            </span>
+            <button type="button" className={styles.logout} onClick={handleLogout}>
+              Выйти
+            </button>
+          </div>
+        )}
       </header>
       <main className={styles.main}>{children}</main>
       <footer className={styles.footer}>HotelBooking, система бронирования номеров отеля</footer>

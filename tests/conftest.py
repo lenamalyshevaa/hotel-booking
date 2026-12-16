@@ -1,3 +1,4 @@
+import os
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -7,7 +8,10 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import make_url, text
 
-from app.config import settings
+# Ключ подписи JWT для тестов, если он не задан в окружении или .env
+os.environ.setdefault("SECRET_KEY", "test-secret-key-for-pytest-only-0123456789")
+
+from app.config import settings  # noqa: E402
 
 # Тесты очищают все таблицы, поэтому работают только с отдельной тестовой базой.
 # Если в DATABASE_URL указана обычная база, тесты не запустятся.
@@ -70,6 +74,15 @@ def guest(db):
 
 
 @pytest.fixture
+def admin(db):
+    # Администратор: от его имени тесты создают брони и меняют статусы
+    user = User(email="admin@test.ru", full_name="Тестовый Админ", password_hash="x", role=UserRole.admin)
+    db.add(user)
+    db.commit()
+    return user
+
+
+@pytest.fixture
 def room_type(db):
     rt = RoomType(name="Стандарт", capacity=2, price_per_night=Decimal("2000.00"))
     db.add(rt)
@@ -91,7 +104,7 @@ def rooms(db, room_type):
 
 
 @pytest.fixture
-def make_booking(service, guest, rooms):
+def make_booking(service, guest, admin, rooms):
     """Создать бронь через сервис. По умолчанию номер 101 с сегодня на 2 ночи (4000 руб.)."""
 
     def _make(room_ids=None, check_in=TODAY, nights=2):
@@ -101,7 +114,7 @@ def make_booking(service, guest, rooms):
             check_in=check_in,
             check_out=check_in + timedelta(days=nights),
         )
-        return service.create(data)
+        return service.create(data, admin)
 
     return _make
 

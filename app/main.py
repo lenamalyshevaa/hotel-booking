@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from app import models  # noqa: F401
 from app.config import settings
 from app.core.errors import AppError
-from app.routers import bookings, health, reports, room_types, rooms, stats, users
+from app.routers import auth, bookings, health, reports, room_types, rooms, stats, users
 
 logger = logging.getLogger(__name__)
 
@@ -28,8 +28,9 @@ app = FastAPI(
         "Система бронирования номеров отеля: номерной фонд, поиск свободных "
         "номеров, бронирование, заселение/выселение, оплаты и отчёты."
     ),
-    version="0.7.0",
+    version="0.8.0",
     openapi_tags=[
+        {"name": "auth", "description": "Регистрация, вход и текущий пользователь (JWT)"},
         {"name": "room-types", "description": "Категории номеров (справочник)"},
         {"name": "rooms", "description": "Номерной фонд"},
         {"name": "users", "description": "Пользователи: гости и персонал"},
@@ -65,9 +66,12 @@ def error_body(
 # обрабатываются здесь: код ответа и error_code берутся из класса исключения
 @app.exception_handler(AppError)
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+    # Для 401 по стандарту OAuth2 сообщаем клиенту, какой нужен токен
+    headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
     return JSONResponse(
         status_code=exc.status_code,
         content=error_body(exc.detail, exc.error_code, exc.field, exc.context),
+        headers=headers,
     )
 
 
@@ -89,6 +93,7 @@ async def internal_error_handler(request: Request, exc: Exception) -> JSONRespon
     )
 
 
+app.include_router(auth.router)
 app.include_router(room_types.router)
 app.include_router(rooms.router)
 app.include_router(users.router)

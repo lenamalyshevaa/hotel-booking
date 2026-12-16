@@ -6,7 +6,9 @@ from sqlalchemy.orm import Session
 from app.core.errors import (
     BadRequestError,
     BookingNotPaidError,
+    CancelTooLateError,
     CheckInTooEarlyError,
+    ForbiddenError,
     InvalidStatusTransitionError,
     NotFoundError,
     PaymentExceedsRemainingError,
@@ -14,7 +16,7 @@ from app.core.errors import (
     RoomsAlreadyBookedError,
     check_range,
 )
-from app.models import Booking, BookingRoom, BookingStatus, Payment, RoomStatus
+from app.models import Booking, BookingRoom, BookingStatus, Payment, RoomStatus, User, UserRole
 from app.repositories.booking import BookingRepository
 from app.repositories.user import UserRepository
 from app.schemas.booking import BookingCreate, PaymentCreate
@@ -34,6 +36,15 @@ ALLOWED_TRANSITIONS = {
 PAYABLE_STATUSES = {BookingStatus.pending, BookingStatus.confirmed, BookingStatus.checked_in}
 
 
+def check_booking_access(booking: Booking, user: User) -> None:
+    """Гость видит только свои брони, персонал любые.
+
+    Без этой проверки гость мог бы подставить в адрес чужой id
+    и получить чужую бронь (уязвимость IDOR)."""
+    if user.role == UserRole.guest and booking.guest_id != user.id:
+        raise ForbiddenError("You can access only your own bookings")
+
+
 class BookingService:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -44,6 +55,7 @@ class BookingService:
         self,
         page: Pagination,
         sort: Sorting,
+        user: User,
         *,
         guest_id: int | None = None,
         status: BookingStatus | None = None,
@@ -51,6 +63,10 @@ class BookingService:
         date_to: date | None = None,
     ) -> dict:
         check_range(date_from, date_to, "date_from", "date_to")
+        # Гость видит только свои брони, какой бы guest_id он ни передал.
+        # Фильтр в самом запросе, а не проверка после: чужие строки даже не читаются
+        if user.role == UserRole.guest:
+            guest_id = user.id
         items, total = self.repo.list_filtered(
             offset=page.offset,
             limit=page.per_page,
@@ -63,16 +79,29 @@ class BookingService:
         )
         return make_page(items, total, page)
 
-    def get(self, booking_id: int) -> Booking:
+    def get(self, booking_id: int, user: User) -> Booking:
         booking = self.repo.get(booking_id)
         if booking is None:
             raise NotFoundError(f"Booking {booking_id} not found")
+        check_booking_access(booking, user)
         return booking
 
-    def create(self, data: BookingCreate) -> Booking:
+    def create(self, data: BookingCreate, user: User) -> Booking:
+        # 0. Для кого бронь. Гость бронирует только на себя: guest_id берём
+        # из токена, а не из запроса, иначе можно оформить бронь на другого.
+        # Администратор оформляет бронь за гостя (по телефону) и указывает guest_id
+        if user.role == UserRole.guest:
+            if data.guest_id is not None and data.guest_id != user.id:
+                raise ForbiddenError("Guests can create bookings only for themselves")
+            guest_id = user.id
+        else:
+            if data.guest_id is None:
+                raise BadRequestError("guest_id is required", field="guest_id")
+            guest_id = data.guest_id
+
         # 1. Проверки, которые не зависят от других броней, делаем до блокировок
-        if self.users.get(data.guest_id) is None:
-            raise BadRequestError(f"User {data.guest_id} does not exist", field="guest_id")
+        if self.users.get(guest_id) is None:
+            raise BadRequestError(f"User {guest_id} does not exist", field="guest_id")
 
         try:
             # 2. Блокируем номера. Если в это же время кто-то бронирует тот же номер,
@@ -99,7 +128,7 @@ class BookingService:
             # брони без номеров, если вставка одной из строк упадёт
             nights = (data.check_out - data.check_in).days
             booking = Booking(
-                guest_id=data.guest_id,
+                guest_id=guest_id,
                 check_in=data.check_in,
                 check_out=data.check_out,
                 status=BookingStatus.pending,
@@ -136,10 +165,12 @@ class BookingService:
     def check_out(self, booking_id: int) -> Booking:
         return self._change_status(booking_id, BookingStatus.checked_out)
 
-    def cancel(self, booking_id: int) -> Booking:
-        return self._change_status(booking_id, BookingStatus.cancelled)
+    def cancel(self, booking_id: int, user: User) -> Booking:
+        return self._change_status(booking_id, BookingStatus.cancelled, user)
 
-    def _change_status(self, booking_id: int, new_status: BookingStatus) -> Booking:
+    def _change_status(
+        self, booking_id: int, new_status: BookingStatus, user: User | None = None
+    ) -> Booking:
         try:
             # 1. Блокируем бронь: два администратора не смогут одновременно,
             # например, отменить и заселить одну и ту же бронь
@@ -148,7 +179,12 @@ class BookingService:
                 raise NotFoundError(f"Booking {booking_id} not found")
             old_status = booking.status
 
-            # 2. Валидация бизнес-правил до изменений
+            # 2. Права и бизнес-правила проверяем до изменений.
+            # Гость отменяет только свою бронь и только до дня заезда (правило 5)
+            if user is not None and user.role == UserRole.guest:
+                check_booking_access(booking, user)
+                if new_status == BookingStatus.cancelled and date.today() >= booking.check_in:
+                    raise CancelTooLateError(booking_id, booking.check_in.isoformat())
             if old_status not in ALLOWED_TRANSITIONS[new_status]:
                 raise InvalidStatusTransitionError(booking_id, old_status, new_status)
             if new_status == BookingStatus.checked_in and date.today() < booking.check_in:
@@ -209,6 +245,6 @@ class BookingService:
         self.db.refresh(payment)
         return payment
 
-    def get_payments(self, booking_id: int) -> list[Payment]:
-        self.get(booking_id)
+    def get_payments(self, booking_id: int, user: User) -> list[Payment]:
+        self.get(booking_id, user)
         return self.repo.get_payments(booking_id)

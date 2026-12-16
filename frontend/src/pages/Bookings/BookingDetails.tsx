@@ -8,6 +8,7 @@ import { useNotification } from '../../components/Notification/NotificationConte
 import { Button } from '../../components/ui/Button'
 import { Loader } from '../../components/ui/Loader'
 import { Table } from '../../components/ui/Table'
+import { useAuth } from '../../contexts/AuthContext'
 import type { Booking, BookingStatus, Payment } from '../../types/booking'
 import { handleApiError } from '../../utils/apiErrorHandler'
 import { downloadBlob } from '../../utils/download'
@@ -42,6 +43,7 @@ export function BookingDetails() {
   const { id } = useParams<{ id: string }>()
   const bookingId = Number(id)
   const showNotification = useNotification()
+  const { hasRole } = useAuth()
 
   const [booking, setBooking] = useState<Booking | null>(null)
   const [payments, setPayments] = useState<Payment[]>([])
@@ -49,6 +51,8 @@ export function BookingDetails() {
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
+  // Сегодняшняя дата ГГГГ-ММ-ДД по местному времени, считаем один раз
+  const [today] = useState(() => new Date().toLocaleDateString('sv-SE'))
   const [runningAction, setRunningAction] = useState<BookingAction | null>(null)
   const [downloading, setDownloading] = useState(false)
 
@@ -122,6 +126,14 @@ export function BookingDetails() {
     )
   }
 
+  // Какие кнопки показать этому пользователю (как права на backend):
+  // администратор выполняет любые действия, гость может только отменить
+  // свою бронь до дня заезда, менеджер брони не меняет
+  const actions = actionsByStatus[booking.status].filter(
+    ({ action }) =>
+      hasRole('admin') || (action === 'cancel' && hasRole('guest') && today < booking.check_in),
+  )
+
   const paid = payments.reduce((sum, payment) => sum + Number(payment.amount), 0)
   const toPay = Math.max(Number(booking.total_price) - paid, 0)
 
@@ -158,9 +170,9 @@ export function BookingDetails() {
         </div>
       </div>
 
-      {actionsByStatus[booking.status].length > 0 && (
+      {actions.length > 0 && (
         <div className={pageStyles.actions}>
-          {actionsByStatus[booking.status].map(({ action, title }) => (
+          {actions.map(({ action, title }) => (
             <Button
               key={action}
               variant={action === 'cancel' ? 'danger' : 'primary'}
