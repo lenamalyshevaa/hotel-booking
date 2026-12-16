@@ -89,7 +89,7 @@ psql -U postgres -c "CREATE DATABASE hotel_booking OWNER hotel;"
 
 ```bash
 cp .env.example .env            # Windows: copy .env.example .env
-python -c "import secrets; print(secrets.token_urlsafe(32))"
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
 Сгенерированную строку впишите в `.env` в `SECRET_KEY`: этим ключом подписываются JWT-токены. Без него сервер не запустится.
@@ -118,7 +118,7 @@ docker compose up --build                       # PostgreSQL + API, миграц
 docker compose exec api python -m app.seed      # тестовые данные
 ```
 
-PostgreSQL из Docker проброшен на порт **5433**, чтобы не конфликтовать с локальной установкой. Подключиться к нему из DBeaver/pgAdmin: `localhost:5433`, база `hotel_booking`, пользователь и пароль `hotel`.
+PostgreSQL из Docker проброшен на порт **5434**, чтобы не конфликтовать с локальными установками PostgreSQL (они обычно занимают 5432 и 5433). Подключиться к нему из DBeaver/pgAdmin: `localhost:5434`, база `hotel_booking`, пользователь и пароль `hotel`.
 
 ### Frontend
 
@@ -398,7 +398,7 @@ ROLLBACK;
 ```bash
 pip install -r requirements-dev.txt
 docker compose exec db createdb -U hotel hotel_booking_test     # один раз
-DATABASE_URL=postgresql+psycopg2://hotel:hotel@localhost:5433/hotel_booking_test pytest -v
+DATABASE_URL=postgresql+psycopg2://hotel:hotel@localhost:5434/hotel_booking_test pytest -v
 ```
 
 Миграции к тестовой базе применяются автоматически при запуске. Если `SECRET_KEY` не задан, тесты подставляют свой тестовый ключ.
