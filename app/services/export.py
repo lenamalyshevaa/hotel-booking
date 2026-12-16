@@ -12,6 +12,23 @@ import xlsxwriter
 from xlsxwriter.utility import xl_col_to_name
 
 
+# Если ячейка CSV начинается с одного из этих символов, Excel считает её
+# формулой. Тогда название категории вроде =HYPERLINK("http://...") станет
+# рабочей ссылкой в отчёте у менеджера (CSV injection).
+FORMULA_CHARS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def safe_cell(value) -> str:
+    """Текст для CSV: перед «опасным» первым символом ставим апостроф,
+    и Excel покажет значение как обычный текст."""
+    # Числа не трогаем: «-5» в колонке суммы это число, а не формула
+    if not isinstance(value, str):
+        return str(value)
+    if value.startswith(FORMULA_CHARS):
+        return "'" + value
+    return value
+
+
 class Column(NamedTuple):
     title: str
     # text: обычный текст, int: целое число, money: сумма с двумя знаками
@@ -37,10 +54,10 @@ def to_csv(columns: list[Column], rows: list[list], total_row: list | None = Non
     writer.writerow([column.title for column in columns])
     yield take()
     for row in rows:
-        writer.writerow([str(value) for value in row])
+        writer.writerow([safe_cell(value) for value in row])
         yield take()
     if total_row is not None:
-        writer.writerow([str(value) for value in total_row])
+        writer.writerow([safe_cell(value) for value in total_row])
         yield take()
 
 
@@ -71,8 +88,12 @@ def to_excel(title: str, sheet_name: str, columns: list[Column], rows: list[list
     row_index = first_row
     for row in rows:
         for col_index, (column, value) in enumerate(zip(columns, row)):
-            if column.kind == "text" or value is None:
-                sheet.write(row_index, col_index, value, formats[column.kind])
+            if value is None:
+                sheet.write_blank(row_index, col_index, None, formats[column.kind])
+            elif column.kind == "text":
+                # write_string, а не write: write сам превращает строку
+                # на «=» в формулу, а здесь пользовательские данные
+                sheet.write_string(row_index, col_index, str(value), formats[column.kind])
             else:
                 sheet.write_number(row_index, col_index, float(value), formats[column.kind])
         row_index += 1

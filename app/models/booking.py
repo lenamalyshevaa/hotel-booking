@@ -46,8 +46,10 @@ class Booking(Base):
     # Сумма фиксируется в момент брони (историчность): если тариф потом
     # изменится, уже созданная бронь стоить больше не станет.
     total_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # Индекс нужен дашборду: «новые брони за неделю» фильтрует по created_at.
+    # Без него на 300 тысячах броней PostgreSQL читал всю таблицу (docs/audit.md).
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
+        DateTime(timezone=True), server_default=func.now(), index=True
     )
 
     # Имя гостя показываем в списке броней. lazy="selectin": для N броней
