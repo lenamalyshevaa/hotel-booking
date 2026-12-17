@@ -23,6 +23,7 @@ const RoomTypesList = lazy(() =>
 const RoomTypeForm = lazy(() =>
   import('./pages/RoomTypes/RoomTypeForm').then((m) => ({ default: m.RoomTypeForm })),
 )
+const RoomSearch = lazy(() => import('./pages/Search/RoomSearch').then((m) => ({ default: m.RoomSearch })))
 const RoomsList = lazy(() => import('./pages/Rooms/RoomsList').then((m) => ({ default: m.RoomsList })))
 const RoomForm = lazy(() => import('./pages/Rooms/RoomForm').then((m) => ({ default: m.RoomForm })))
 const UsersList = lazy(() => import('./pages/Users/UsersList').then((m) => ({ default: m.UsersList })))
@@ -62,6 +63,7 @@ function App() {
 
                 {/* Для всех вошедших */}
                 <Route path="/" element={page(<Home />)} />
+                <Route path="/search" element={page(<RoomSearch />)} />
                 <Route path="/room-types" element={page(<RoomTypesList />)} />
                 <Route path="/bookings" element={page(<BookingsList />)} />
                 <Route path="/bookings/:id" element={page(<BookingDetails />)} />

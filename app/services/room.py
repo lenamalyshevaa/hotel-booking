@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
@@ -7,7 +8,7 @@ from app.models import Room, RoomStatus
 from app.repositories.room import RoomRepository
 from app.repositories.room_type import RoomTypeRepository
 from app.schemas.common import Pagination, Sorting, make_page
-from app.schemas.room import RoomCreate, RoomUpdate
+from app.schemas.room import AvailableRoom, RoomCreate, RoomUpdate
 
 
 class RoomService:
@@ -41,6 +42,41 @@ class RoomService:
             search=search,
         )
         return make_page(items, total, page)
+
+    def available(
+        self,
+        check_in: date,
+        check_out: date,
+        capacity: int | None = None,
+        room_type_id: int | None = None,
+    ) -> dict:
+        # Те же правила дат, что и при создании брони
+        if check_out <= check_in:
+            raise BadRequestError("check_out must be later than check_in", field="check_out")
+        if check_in < date.today():
+            raise BadRequestError("check_in cannot be in the past", field="check_in")
+
+        nights = (check_out - check_in).days
+        rooms = self.repo.available(check_in, check_out, capacity, room_type_id)
+        items = []
+        for room in rooms:
+            items.append(
+                AvailableRoom(
+                    id=room.id,
+                    number=room.number,
+                    floor=room.floor,
+                    status=room.status,
+                    room_type=room.room_type,
+                    total_price=room.room_type.price_per_night * nights,
+                )
+            )
+        return {
+            "check_in": check_in,
+            "check_out": check_out,
+            "nights": nights,
+            "total": len(items),
+            "items": items,
+        }
 
     def get(self, room_id: int) -> Room:
         room = self.repo.get(room_id)

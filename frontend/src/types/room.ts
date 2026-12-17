@@ -18,3 +18,23 @@ export interface RoomCreate {
 }
 
 export type RoomUpdate = Partial<RoomCreate>
+
+// Свободный номер в поиске: стоимость за всё проживание уже посчитана на backend
+export interface AvailableRoom extends Room {
+  total_price: string
+}
+
+export interface AvailableRooms {
+  check_in: string
+  check_out: string
+  nights: number
+  total: number
+  items: AvailableRoom[]
+}
+
+export interface AvailableRoomsParams {
+  check_in: string
+  check_out: string
+  capacity?: number
+  room_type_id?: number
+}

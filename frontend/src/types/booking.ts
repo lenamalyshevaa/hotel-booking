@@ -26,6 +26,13 @@ export interface Booking {
   items: BookingRoom[]
 }
 
+// guest_id не передаём: гость бронирует на себя, backend берёт его из токена
+export interface BookingCreate {
+  room_ids: number[]
+  check_in: string
+  check_out: string
+}
+
 export interface Payment {
   id: number
   booking_id: number

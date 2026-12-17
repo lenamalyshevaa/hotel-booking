@@ -2006,6 +2006,160 @@
           ]
         },
         {
+          "name": "Свободные номера: занятые на эти даты исключены (гость)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/rooms/available?check_in={{checkIn}}&check_out={{checkOut}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test(\"Две ночи\", () => pm.expect(r.nights).to.eql(2));",
+                  "pm.test(\"total = числу номеров\", () => pm.expect(r.total).to.eql(r.items.length));",
+                  "const ids = r.items.map(i => i.id);",
+                  "// Номера 1 и 3 забронированы запросом «Создать бронь на два номера»",
+                  "pm.test(\"Номера 1 и 3 заняты и в список не попали\", () => { pm.expect(ids).to.not.include(1); pm.expect(ids).to.not.include(3); });",
+                  "pm.test(\"Номеров на ремонте нет\", () => r.items.forEach(i => pm.expect(i.status).to.not.eql(\"maintenance\")));",
+                  "pm.test(\"Стоимость = ночи × цена за ночь\", () => r.items.forEach(i => pm.expect(Number(i.total_price)).to.be.closeTo(Number(i.room_type.price_per_night) * r.nights, 0.01)));",
+                  "const prices = r.items.map(i => Number(i.room_type.price_per_night));",
+                  "pm.test(\"Сначала дешёвые\", () => pm.expect(prices).to.eql([...prices].sort((a, b) => a - b)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Свободные номера: фильтр по числу гостей",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/rooms/available?check_in={{checkIn}}&check_out={{checkOut}}&capacity=3"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test(\"Есть номера на троих\", () => pm.expect(r.items.length).to.be.above(0));",
+                  "pm.test(\"У всех вместимость не меньше 3\", () => r.items.forEach(i => pm.expect(i.room_type.capacity).to.be.at.least(3)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Свободные номера: выезд не позже заезда",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/rooms/available?check_in={{checkIn}}&check_out={{checkIn}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error_code: VALIDATION_ERROR\", () => pm.expect(pm.response.json().error_code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"field: check_out\", () => pm.expect(pm.response.json().field).to.eql(\"check_out\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Свободные номера: заезд в прошлом",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/rooms/available?check_in=2020-01-01&check_out=2020-01-03"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"field: check_in\", () => pm.expect(pm.response.json().field).to.eql(\"check_in\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Свободные номера без токена",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/rooms/available?check_in={{checkIn}}&check_out={{checkOut}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Номер на ремонте (305 из тестовых данных)",
           "request": {
             "method": "POST",

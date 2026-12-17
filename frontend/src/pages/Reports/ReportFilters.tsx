@@ -1,18 +1,11 @@
 import { Button } from '../../components/ui/Button'
+import { toInputDate } from '../../utils/dates'
 import styles from '../Page.module.css'
 
 interface ReportFiltersProps {
   dateFrom: string
   dateTo: string
   onChange: (dateFrom: string, dateTo: string) => void
-}
-
-// Дата для <input type="date">: ГГГГ-ММ-ДД по местному времени.
-// toISOString() не подходит: он переводит в UTC, и ночью дата сдвигается на день
-function toInputDate(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${date.getFullYear()}-${month}-${day}`
 }
 
 export function ReportFilters({ dateFrom, dateTo, onChange }: ReportFiltersProps) {

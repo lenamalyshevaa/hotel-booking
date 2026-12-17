@@ -1,4 +1,4 @@
-import type { Booking, BookingStatus, Payment } from '../types/booking'
+import type { Booking, BookingCreate, BookingStatus, Payment } from '../types/booking'
 import type { ListParams, PaginatedResponse } from '../types/common'
 import { apiClient } from './client'
 
@@ -24,6 +24,11 @@ export const bookingsApi = {
 
   getPayments: async (id: number, signal?: AbortSignal) => {
     const response = await apiClient.get<Payment[]>(`/bookings/${id}/payments`, { signal })
+    return response.data
+  },
+
+  create: async (data: BookingCreate) => {
+    const response = await apiClient.post<Booking>('/bookings', data)
     return response.data
   },
 

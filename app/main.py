@@ -95,6 +95,7 @@ async def internal_error_handler(request: Request, exc: Exception) -> JSONRespon
 
 app.include_router(auth.router)
 app.include_router(room_types.router)
+app.include_router(rooms.search_router)
 app.include_router(rooms.router)
 app.include_router(users.router)
 app.include_router(bookings.router)

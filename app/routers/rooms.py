@@ -1,15 +1,16 @@
+from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import ManagerOnly, Staff
+from app.core.dependencies import Authenticated, ManagerOnly, Staff
 from app.database import get_db
 from app.models import RoomStatus
 from app.routers.deps import PaginationDep, SearchQuery, SortingDep
 from app.schemas.common import Page, error_responses
-from app.schemas.room import RoomCreate, RoomResponse, RoomUpdate
+from app.schemas.room import AvailableRooms, RoomCreate, RoomResponse, RoomUpdate
 from app.services.room import RoomService
 
 # Номерной фонд видят администратор и менеджер, меняет только менеджер
@@ -18,11 +19,43 @@ router = APIRouter(
 )
 
 
+# Поиск свободных номеров нужен и гостю, а на router выше стоит Staff.
+# Поэтому поиск в отдельном роутере, доступном всем вошедшим пользователям.
+# В main.py он подключается раньше router: иначе путь /rooms/available
+# попал бы в /rooms/{room_id} и вернул 422.
+search_router = APIRouter(
+    prefix="/rooms", tags=["rooms"], dependencies=[Authenticated], responses=error_responses(401)
+)
+
+
 def get_service(db: Annotated[Session, Depends(get_db)]) -> RoomService:
     return RoomService(db)
 
 
 ServiceDep = Annotated[RoomService, Depends(get_service)]
+
+
+@search_router.get(
+    "/available",
+    response_model=AvailableRooms,
+    summary="Свободные номера на даты",
+    responses=error_responses(400),
+)
+def available_rooms(
+    service: ServiceDep,
+    check_in: Annotated[date, Query(description="Дата заезда")],
+    check_out: Annotated[date, Query(description="Дата выезда")],
+    capacity: Annotated[
+        int | None, Query(ge=1, le=20, description="Сколько гостей: вместимость не меньше")
+    ] = None,
+    room_type_id: Annotated[int | None, Query(description="Только эта категория")] = None,
+):
+    """Номера без активных броней на эти даты, кроме номеров на ремонте.
+
+    Для каждого номера считается стоимость проживания. Сортировка: сначала дешёвые.
+    Дата выезда не может быть раньше или равна дате заезда, дата заезда
+    не может быть в прошлом (400)."""
+    return service.available(check_in, check_out, capacity, room_type_id)
 
 
 @router.post(

@@ -1,5 +1,5 @@
 import type { ListParams, PaginatedResponse } from '../types/common'
-import type { Room, RoomCreate, RoomStatus, RoomUpdate } from '../types/room'
+import type { AvailableRooms, AvailableRoomsParams, Room, RoomCreate, RoomStatus, RoomUpdate } from '../types/room'
 import { apiClient } from './client'
 
 interface RoomListParams extends ListParams {
@@ -12,6 +12,12 @@ interface RoomListParams extends ListParams {
 export const roomsApi = {
   getAll: async (params: RoomListParams, signal?: AbortSignal) => {
     const response = await apiClient.get<PaginatedResponse<Room>>('/rooms', { params, signal })
+    return response.data
+  },
+
+  // Свободные номера на даты, доступно всем вошедшим, в том числе гостю
+  getAvailable: async (params: AvailableRoomsParams, signal?: AbortSignal) => {
+    const response = await apiClient.get<AvailableRooms>('/rooms/available', { params, signal })
     return response.data
   },
 

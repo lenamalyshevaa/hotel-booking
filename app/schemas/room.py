@@ -1,3 +1,5 @@
+from datetime import date
+from decimal import Decimal
 from typing import Annotated
 
 from pydantic import ConfigDict, Field
@@ -32,3 +34,16 @@ class RoomResponse(Schema):
     floor: int
     status: RoomStatus
     room_type: RoomTypeResponse
+
+
+class AvailableRoom(RoomResponse):
+    # Стоимость всего проживания: ночи × цена категории за ночь
+    total_price: Decimal
+
+
+class AvailableRooms(Schema):
+    check_in: date
+    check_out: date
+    nights: int
+    total: int
+    items: list[AvailableRoom]
